@@ -26,6 +26,8 @@ export interface Deps<Clip> {
 const HISTORY_LIMIT = 10;
 /** 一緒に数える遊びは v0.2 で作る。それまでの返事 */
 const PLAY_NOT_READY = "いっしょに数えるの、もうすこしまってね。";
+/** 読み上げられる返事が1つも来なかったとき。黙り込まないための一言 */
+const NOTHING_TO_SAY = "うんうん、それで?";
 
 export class Conductor<Clip> {
   private readonly deps: Deps<Clip>;
@@ -60,7 +62,9 @@ export class Conductor<Clip> {
     this.history = this.history.slice(-HISTORY_LIMIT);
     let answer: Message | null = null;
 
+    let said = false;
     const say = (sentence: string) => {
+      said = true;
       const voice = voices.then(() => (alive() ? deps.synthesize(sentence) : null));
       voices = voice;
       playing = playing.then(async () => {
@@ -94,6 +98,7 @@ export class Conductor<Clip> {
           .then(() => (alive() ? deps.startReply([...this.history], onEvent) : resolve()))
           .catch(reject);
       });
+      if (alive() && !said) say(NOTHING_TO_SAY);
       await playing;
     } catch (error) {
       await playing.catch(() => {});

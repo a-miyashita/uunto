@@ -4,6 +4,9 @@ import { Player } from "./player.ts";
 
 const FILLERS = ["うーんと……", "えーっとね……", "んーとね……"];
 
+/** モデルがGPUから外れないように読み込み直す間隔。config.rs の KEEP_ALIVE（30分）より短くする */
+const KEEP_WARM_MS = 20 * 60 * 1000;
+
 const $ = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
 const face = $<SVGSVGElement>("#face");
 const mouth = $<SVGEllipseElement>("#mouth");
@@ -103,3 +106,7 @@ form.addEventListener("submit", (event) => {
 retry.addEventListener("click", () => void prepare());
 
 void prepare();
+setInterval(() => {
+  // 話している最中なら、その返事がモデルを残してくれる
+  if (face.dataset.state === "idle") engines.warmUp().catch(console.error);
+}, KEEP_WARM_MS);

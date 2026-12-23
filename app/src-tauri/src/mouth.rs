@@ -21,6 +21,8 @@ impl VoicevoxMouth {
     pub fn new() -> Self {
         Self {
             http: reqwest::Client::builder()
+                // 会話を外に出さないため、HTTP_PROXY などの設定に従わない
+                .no_proxy()
                 .connect_timeout(Duration::from_secs(3))
                 .timeout(Duration::from_secs(30))
                 .build()

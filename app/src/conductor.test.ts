@@ -82,6 +82,7 @@ test("途中で新しい発言が来たら、前の返事をやめ、話した�
   ]);
   await t.emit({ type: "done" });
   await t.end();
+  await t.end();
   await second;
   assert.equal(t.log.at(-1), "idle");
 });
@@ -93,6 +94,18 @@ test("遊びの指定には、決まった一言で返す", async () => {
   await t.emit({ type: "play", name: "count_together", args: { from: 1, to: 10 } });
   await t.end();
   assert.match(t.log.at(-1)!, /^play いっしょに数えるの/);
+});
+
+test("読み上げられる返事がなくても、黙り込まない", async () => {
+  const t = setup();
+  const turn = t.conductor.hear("あ");
+  await tick();
+  await t.emit({ type: "done" });
+  await t.end();
+  assert.equal(t.log.at(-1), "play うんうん、それで?");
+  await t.end();
+  await turn;
+  assert.equal(t.log.at(-1), "idle");
 });
 
 test("返事や合成の失敗を伝える", async () => {
@@ -119,7 +132,9 @@ test("LLMに送る履歴は、直近の10発言まで", async () => {
   for (let i = 0; i < 12; i++) {
     const turn = t.conductor.hear(String(i));
     await tick();
+    await t.emit({ type: "sentence", text: "うん。" });
     await t.emit({ type: "done" });
+    await t.end();
     await t.end();
     await turn;
   }

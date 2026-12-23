@@ -121,6 +121,8 @@ impl OllamaBrain {
     pub fn new() -> Self {
         Self {
             http: reqwest::Client::builder()
+                // 会話を外に出さないため、HTTP_PROXY などの設定に従わない
+                .no_proxy()
                 .connect_timeout(Duration::from_secs(3))
                 // モデルの読み込みで、最初のひとかたまりまで数十秒かかることがある
                 .read_timeout(Duration::from_secs(120))
@@ -133,7 +135,7 @@ impl OllamaBrain {
     async fn chat(&self, history: &[Message], extra: Value) -> Result<reqwest::Response, String> {
         let mut messages = vec![json!({ "role": "system", "content": config::SYSTEM_PROMPT })];
         messages.extend(history.iter().map(|m| json!(m)));
-        let mut options = json!({ "num_ctx": config::NUM_CTX });
+        let mut options = json!({ "num_ctx": config::NUM_CTX, "num_predict": config::MAX_TOKENS });
         if let (Some(options), Value::Object(extra)) = (options.as_object_mut(), extra) {
             options.extend(extra);
         }
