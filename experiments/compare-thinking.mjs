@@ -1,11 +1,17 @@
 // 思考あり・なしで、返事の速さと中身を比べる。
-// 使い方: node experiments/compare-thinking.mjs --model <モデル名> [--ctx 4096] [--url http://127.0.0.1:11434]
+// 使い方: node experiments/compare-thinking.mjs --model <モデル名> [--no-think] [--prompt prompts/robot.md] [--utterances experiments/utterances.json] [--ctx 4096] [--url http://127.0.0.1:11434]
+// --no-think: 思考なしだけを動かす。プロンプトの手直しを早く確かめるとき
+// --prompt: 試すシステムプロンプトのファイル。今いるフォルダーからのパス
+// --utterances: 試す発話のファイル。utterances-holdout.json は、プロンプトを直すときに見ていない発話
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 
 const { values: opt } = parseArgs({
   options: {
     model: { type: "string" },
+    "no-think": { type: "boolean", default: false },
+    prompt: { type: "string" },
+    utterances: { type: "string" },
     ctx: { type: "string", default: "4096" },
     url: { type: "string", default: "http://127.0.0.1:11434" },
   },
@@ -16,9 +22,10 @@ if (!opt.model) {
 }
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const system = await read("../prompts/robot.md");
+const system = opt.prompt ? await readFile(opt.prompt, "utf8") : await read("../prompts/robot.md");
+const modes = opt["no-think"] ? [false] : [false, true];
 const tools = JSON.parse(await read("../prompts/tools.json"));
-const utterances = JSON.parse(await read("./utterances.json"));
+const utterances = JSON.parse(opt.utterances ? await readFile(opt.utterances, "utf8") : await read("./utterances.json"));
 
 async function ask(text, think) {
   const start = performance.now();
@@ -84,7 +91,7 @@ try {
   const results = [];
   for (const text of utterances) {
     console.log(`\n■ ${text}`);
-    for (const think of [false, true]) {
+    for (const think of modes) {
       const r = await ask(text, think);
       results.push(r);
       const plays = r.plays.map((p) => `[${p.name} ${JSON.stringify(p.arguments)}]`).join(" ");
@@ -95,7 +102,7 @@ try {
   }
 
   console.log("\n--- まとめ（中央値） ---");
-  for (const think of [false, true]) {
+  for (const think of modes) {
     const rs = results.filter((r) => r.think === think);
     const speeds = rs.map((r) => r.tokensPerSec).filter(Boolean);
     console.log(
@@ -110,7 +117,7 @@ try {
   const dir = new URL("./results/", import.meta.url);
   await mkdir(dir, { recursive: true });
   const name = `thinking-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
-  await writeFile(new URL(name, dir), JSON.stringify({ model: opt.model, ctx: opt.ctx, results }, null, 2));
+  await writeFile(new URL(name, dir), JSON.stringify({ model: opt.model, ctx: opt.ctx, prompt: opt.prompt ?? "prompts/robot.md", utterances: opt.utterances ?? "experiments/utterances.json", system, results }, null, 2));
   console.log(`全文: experiments/results/${name}`);
 } catch (e) {
   console.error(
