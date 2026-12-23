@@ -53,6 +53,8 @@
 
 ### 1. v0.1: 文字を打つと、ロボットが声で返す
 
+実装プランは [v0.1.md](v0.1.md)。
+
 ```powershell
 npm create tauri-app@latest app
 ```

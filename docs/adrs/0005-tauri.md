@@ -27,4 +27,5 @@ Tauri 2 で作る。画面は Web の技術で作り、裏側は Rust で作る�
 ## 影響
 
 - 画面側は WebView2（Windows）で動く。ほかの OS での動作は確かめていない
+- 開発も Windows 上で行い、WebView2 で動かして確かめる。WSL（WSLg）の画面は WebKitGTK で、音の再生やマイクの振る舞いが本番と違うため
 - LLM、音声合成、音声認識の呼び出しは、Rust 側の窓口に置く
