@@ -47,9 +47,8 @@ Rust と Tauri の準備は、アプリを作り始めるときでかまいま�
 git clone https://github.com/a-miyashita/uunto
 cd uunto
 git config core.hooksPath .githooks
-git config user.email "<GitHubのnoreplyアドレス>"
 ```
 
-noreplyアドレスは GitHub の Settings → Emails にあります。`core.hooksPath` を設定すると、録音ファイルや通常のメールアドレスでのコミットが止まります。
+`core.hooksPath` を設定すると、録音ファイルや `private/` のコミットが止まります。
 
 準備ができたら、[docs/plans/handoff.md](docs/plans/handoff.md) で次にやることを確かめてください。
