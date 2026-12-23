@@ -1,0 +1,30 @@
+# --- 公開しないもの ---
+# 子供の声・反応の記録・個人的なメモは private/ に置く
+/private/
+/recordings/
+*.wav
+*.mp3
+*.m4a
+*.ogg
+*.opus
+*.flac
+*.webm
+.env
+.env.*
+!.env.example
+
+# --- 検証結果 ---
+/experiments/results/
+
+# --- ビルド ---
+node_modules/
+dist/
+target/
+
+# --- エディタ・OS ---
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+CLAUDE.local.md
+.claude/settings.local.json

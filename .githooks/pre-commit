@@ -1,0 +1,24 @@
+#!/bin/sh
+# 公開すると取り返しがつかないファイルのコミットを止める。
+# 有効化: git config core.hooksPath .githooks
+# git add -f で .gitignore を越えた場合の最後の砦。
+
+bad=$(git -c core.quotePath=false diff --cached --name-only --diff-filter=ACMR |
+  grep -iE '^(private|recordings)/|\.(wav|mp3|m4a|ogg|opus|flac|webm|mp4|mov)$|(^|/)\.env(\.|$)' |
+  grep -vE '(^|/)\.env\.example$')
+
+if [ -n "$bad" ]; then
+  echo "コミットを中止しました。公開しない種類のファイルが含まれています:" >&2
+  echo "$bad" >&2
+  echo "配布用の効果音など、本当に必要なものだけ --no-verify で通してください。" >&2
+  exit 1
+fi
+
+email=$(git var GIT_AUTHOR_IDENT | sed 's/.*<\(.*\)>.*/\1/')
+case "$email" in
+  *noreply*) ;;
+  *)
+    echo "コミットを中止しました。作者メール <$email> が履歴に残ります。" >&2
+    echo "GitHub の noreply アドレスを設定してください（docs/handoff.md 参照）。" >&2
+    exit 1 ;;
+esac
