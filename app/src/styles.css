@@ -1,0 +1,171 @@
+:root {
+  --body: #8ecdf0;
+  --edge: #3d7fa6;
+  --ink: #23404f;
+  font-family: "BIZ UDPGothic", "Meiryo", sans-serif;
+  color: var(--ink);
+  background: #fff8e7;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  height: 100vh;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+#face {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+.head,
+.ear {
+  fill: var(--body);
+  stroke: var(--edge);
+  stroke-width: 6;
+}
+
+.antenna {
+  stroke: var(--edge);
+  stroke-width: 8;
+}
+
+.lamp {
+  fill: #ffd45e;
+  stroke: var(--edge);
+  stroke-width: 5;
+}
+
+.cheek {
+  fill: #ff9fa8;
+  opacity: 0.65;
+}
+
+.eye {
+  fill: var(--ink);
+}
+
+.shine {
+  fill: #fff;
+}
+
+.eyes path,
+.smile {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 10;
+  stroke-linecap: round;
+}
+
+.small,
+.talk {
+  fill: #a8404d;
+  stroke: var(--ink);
+  stroke-width: 6;
+}
+
+/* 表情。状態に合うものだけを見せる */
+.eyes,
+.mouth {
+  display: none;
+}
+
+[data-state="sleeping"] :is(.shut, .small),
+[data-state="idle"] :is(.happy, .smile),
+[data-state="thinking"] :is(.open, .small),
+[data-state="talking"] :is(.open, .talk) {
+  display: inline;
+}
+
+.open {
+  transition: transform 0.2s;
+}
+
+[data-state="thinking"] .open {
+  transform: translate(8px, -20px);
+}
+
+[data-state="thinking"] .lamp {
+  animation: blink 0.8s ease-in-out infinite alternate;
+}
+
+@keyframes blink {
+  to {
+    fill: #ff8a3d;
+  }
+}
+
+#caption {
+  margin: 0;
+  min-height: 1.5em;
+  font-size: clamp(20px, 3.4vw, 30px);
+  line-height: 1.5;
+  text-align: center;
+}
+
+#problems {
+  margin: 0 0 12px;
+  padding-left: 1.4em;
+  font-size: 18px;
+  line-height: 1.7;
+}
+
+#setup {
+  text-align: center;
+}
+
+form {
+  display: flex;
+  gap: 10px;
+  width: min(100%, 680px);
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 12px 18px;
+  font: inherit;
+  font-size: 22px;
+  color: inherit;
+  background: #fff;
+  border: 3px solid var(--edge);
+  border-radius: 16px;
+}
+
+button {
+  padding: 12px 22px;
+  font: inherit;
+  font-size: 18px;
+  font-weight: bold;
+  color: #fff;
+  background: #2f6f95;
+  border: 0;
+  border-radius: 16px;
+  cursor: pointer;
+}
+
+:is(input, button):disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+:is(input, button):focus-visible {
+  outline: 4px solid #ffb84d;
+  outline-offset: 2px;
+}

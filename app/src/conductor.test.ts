@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Conductor, type Message, type ReplyEvent } from "./conductor.ts";
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+function setup() {
+  const log: string[] = [];
+  const histories: Message[][] = [];
+  let emit: (event: ReplyEvent) => void = () => {};
+  let endClip: (() => void) | null = null;
+  let failOn = "";
+  const conductor = new Conductor<string>(
+    {
+      startReply: async (history, onEvent) => {
+        histories.push(structuredClone(history));
+        emit = onEvent;
+      },
+      cancelReply: async () => {},
+      synthesize: async (text) => {
+        if (text === failOn) throw new Error("合成の失敗");
+        return text;
+      },
+      play: (clip) => {
+        log.push(`play ${clip}`);
+        return new Promise((resolve) => (endClip = resolve));
+      },
+      stop: () => {
+        endClip?.();
+        endClip = null;
+      },
+      onState: (state) => log.push(state),
+      onSpeak: () => {},
+      onError: (error) => log.push(`error ${(error as Error).message}`),
+    },
+    [{ text: "うーんと", clip: "うーんと" }],
+  );
+  return {
+    conductor,
+    log,
+    histories,
+    emit: async (event: ReplyEvent) => (emit(event), tick()),
+    /** いまの声を鳴り終わらせる */
+    end: async () => (endClip?.(), tick()),
+    failOn: (text: string) => (failOn = text),
+  };
+}
+
+test("相づちをすぐ鳴らし、鳴り終わってから返事を順番に話す", async () => {
+  const t = setup();
+  const turn = t.conductor.hear("わんわん");
+  assert.deepEqual(t.log, ["thinking", "play うーんと"]);
+  await tick();
+  await t.emit({ type: "sentence", text: "わんわん!" });
+  await t.emit({ type: "sentence", text: "どこ?" });
+  await t.emit({ type: "done" });
+  assert.equal(t.log.length, 2);
+  await t.end();
+  assert.deepEqual(t.log.slice(2), ["talking", "play わんわん!"]);
+  await t.end();
+  await t.end();
+  await turn;
+  assert.deepEqual(t.log.slice(4), ["talking", "play どこ?", "idle"]);
+});
+
+test("途中で新しい発言が来たら、前の返事をやめ、話した文だけを履歴に残す", async () => {
+  const t = setup();
+  const first = t.conductor.hear("ひとつめ");
+  await tick();
+  const oldEmit = t.emit;
+  await oldEmit({ type: "sentence", text: "はなした。" });
+  await oldEmit({ type: "sentence", text: "はなしてない。" });
+  await t.end();
+  const second = t.conductor.hear("ふたつめ");
+  await tick();
+  await first;
+  assert.deepEqual(t.log.slice(-2), ["thinking", "play うーんと"]);
+  assert.deepEqual(t.histories[1], [
+    { role: "user", content: "ひとつめ" },
+    { role: "assistant", content: "はなした。" },
+    { role: "user", content: "ふたつめ" },
+  ]);
+  await t.emit({ type: "done" });
+  await t.end();
+  await second;
+  assert.equal(t.log.at(-1), "idle");
+});
+
+test("遊びの指定には、決まった一言で返す", async () => {
+  const t = setup();
+  void t.conductor.hear("1から10");
+  await tick();
+  await t.emit({ type: "play", name: "count_together", args: { from: 1, to: 10 } });
+  await t.end();
+  assert.match(t.log.at(-1)!, /^play いっしょに数えるの/);
+});
+
+test("返事や合成の失敗を伝える", async () => {
+  const t = setup();
+  const first = t.conductor.hear("あ");
+  await tick();
+  await t.emit({ type: "error", message: "切れた" });
+  await t.end();
+  await first;
+  assert.ok(t.log.includes("error 切れた"));
+
+  t.failOn("だめ。");
+  const second = t.conductor.hear("い");
+  await tick();
+  await t.emit({ type: "sentence", text: "だめ。" });
+  await t.emit({ type: "done" });
+  await t.end();
+  await second;
+  assert.ok(t.log.includes("error 合成の失敗"));
+});
+
+test("LLMに送る履歴は、直近の10発言まで", async () => {
+  const t = setup();
+  for (let i = 0; i < 12; i++) {
+    const turn = t.conductor.hear(String(i));
+    await tick();
+    await t.emit({ type: "done" });
+    await t.end();
+    await turn;
+  }
+  assert.equal(t.histories.at(-1)!.length, 10);
+  assert.equal(t.histories.at(-1)!.at(-1)!.content, "11");
+});

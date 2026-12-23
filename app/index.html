@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="stylesheet" href="/src/styles.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>うーんと</title>
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+  <body>
+    <main>
+      <svg id="face" data-state="sleeping" viewBox="0 0 400 340" role="img" aria-label="ロボットの顔">
+        <line class="antenna" x1="200" y1="62" x2="200" y2="30" />
+        <circle class="lamp" cx="200" cy="22" r="14" />
+        <rect class="ear" x="20" y="150" width="34" height="80" rx="14" />
+        <rect class="ear" x="346" y="150" width="34" height="80" rx="14" />
+        <rect class="head" x="44" y="60" width="312" height="264" rx="70" />
+        <circle class="cheek" cx="98" cy="232" r="22" />
+        <circle class="cheek" cx="302" cy="232" r="22" />
+        <g class="eyes open">
+          <circle class="eye" cx="138" cy="168" r="26" />
+          <circle class="eye" cx="262" cy="168" r="26" />
+          <circle class="shine" cx="147" cy="158" r="8" />
+          <circle class="shine" cx="271" cy="158" r="8" />
+        </g>
+        <g class="eyes happy">
+          <path d="M112 176 Q138 140 164 176" />
+          <path d="M236 176 Q262 140 288 176" />
+        </g>
+        <g class="eyes shut">
+          <path d="M112 168 Q138 188 164 168" />
+          <path d="M236 168 Q262 188 288 168" />
+        </g>
+        <path class="mouth smile" d="M158 236 Q200 278 242 236" />
+        <circle class="mouth small" cx="216" cy="252" r="9" />
+        <ellipse id="mouth" class="mouth talk" cx="200" cy="252" rx="34" ry="4" />
+      </svg>
+
+      <p id="caption" aria-live="polite"></p>
+
+      <section id="setup" hidden>
+        <ul id="problems"></ul>
+        <button id="retry" type="button">もう一度確かめる</button>
+      </section>
+
+      <form id="form">
+        <input id="text" autocomplete="off" aria-label="ロボットに話すこと" placeholder="おはなししてね" disabled />
+        <button id="send" type="submit" disabled>おくる</button>
+      </form>
+    </main>
+  </body>
+</html>
