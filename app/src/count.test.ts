@@ -7,7 +7,7 @@ const TEMPO = { waitMs: 2000, gapMs: 200, maxVoiceMs: 4000 };
 const SAY_MS = 500;
 
 /** 決めた時刻に声を出しながら数え、数を言い始めた時刻を返す */
-async function play(numbers: number[], voices: [start: number, end: number][], abortAt?: number) {
+async function play(numbers: number[], voices: [start: number, end: number][], abortAt?: number, readyMs = 0) {
   let now = 0;
   const timers: { at: number; run: () => void }[] = [];
   const at = (time: number, run: () => void) => timers.push({ at: time, run });
@@ -32,7 +32,14 @@ async function play(numbers: number[], voices: [start: number, end: number][], a
   let result: boolean | undefined;
   const done = countTogether(
     numbers,
-    { say: (n) => (said.push([n, now]), clock.sleep(SAY_MS)), onWait: () => {}, voice, clock, tempo: TEMPO },
+    {
+      ready: () => clock.sleep(readyMs),
+      say: (n) => (said.push([n, now]), clock.sleep(SAY_MS)),
+      onWait: () => {},
+      voice,
+      clock,
+      tempo: TEMPO,
+    },
     controller.signal,
   ).then((r) => (result = r));
   while (result === undefined) {
@@ -63,6 +70,21 @@ test("ロボットの声に重なった声も数え、言い終わるまでは�
 test("少し先に出た声は、次の数の声として数える", async () => {
   const { said } = await play([1, 2, 3], [[100, 300], [650, 900]]);
   assert.deepEqual(said, [[1, 0], [2, 700], [3, 1400]]);
+});
+
+test("「せーの!」の間に出て続いている声は、最初の数の声として数える", async () => {
+  const { said } = await play([1, 2], [[500, 900]], undefined, 600);
+  assert.deepEqual(said, [[1, 600], [2, 1300]]);
+});
+
+test("「せーの!」の間に終わった声は、数えない", async () => {
+  const { said } = await play([1, 2], [[100, 500]], undefined, 600);
+  assert.deepEqual(said, [[1, 600], [2, 3300]]);
+});
+
+test("「せーの!」の間にやめると、数え始めない", async () => {
+  const { said, result } = await play([1, 2], [], 300, 600);
+  assert.deepEqual([said, result], [[], false]);
 });
 
 test("声がなければ、待つ時間が過ぎたら次へ進む", async () => {

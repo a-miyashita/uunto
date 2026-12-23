@@ -44,6 +44,8 @@ export function numbersToCount(args: unknown): number[] {
 }
 
 export interface CountDeps {
+  /** 「せーの!」と言う。言い終わるか、止められると終わる */
+  ready(): Promise<void>;
   /** 数を言う。言い終わるか、止められると終わる */
   say(n: number): Promise<void>;
   /** 言い終わって、声を待ち始めた */
@@ -92,6 +94,9 @@ export async function countTogether(numbers: number[], deps: CountDeps, signal: 
     },
   );
   try {
+    await deps.ready();
+    // 「せーの!」の間に終わった声は数えない。続いている声は、最初の数を先に言い始めたものとして数える
+    heard = false;
     for (const n of numbers) {
       if (signal.aborted) return false;
       await deps.say(n);

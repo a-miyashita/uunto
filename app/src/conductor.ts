@@ -169,11 +169,11 @@ export class Conductor<Clip> {
     deps.onPlay(true);
     try {
       prepare(0);
-      await speak(READY);
       let next = 0;
       const finished = await countTogether(
         numbers,
         {
+          ready: () => speak(READY),
           say: (n) => {
             prepare(++next);
             return speak(numberText(n));
