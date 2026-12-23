@@ -1,0 +1,17 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "count_together",
+      "description": "子供と声を合わせて数を数える遊びを始める。子供が数えたがっているとき、数字の範囲を言ったときに使う。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "from": { "type": "integer", "description": "最初の数。指定がなければ1" },
+          "to": { "type": "integer", "description": "最後の数。指定がなければ10。fromより小さければ逆に数える" }
+        },
+        "required": ["from", "to"]
+      }
+    }
+  }
+]
