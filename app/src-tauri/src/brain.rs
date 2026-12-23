@@ -13,10 +13,19 @@ pub enum Role {
     Assistant,
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Deserialize)]
 pub struct Message {
     pub role: Role,
     pub content: String,
+    /// この発言で始めた遊び
+    #[serde(default)]
+    pub play: Option<Play>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Play {
+    pub name: String,
+    pub args: Value,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -92,7 +101,7 @@ impl ReplyParser {
         let mut events = Vec::new();
         let line = std::mem::take(&mut self.buf);
         self.line(&line, &mut events)?;
-        events.extend(self.sentences.finish().map(BrainEvent::Sentence));
+        events.extend(self.sentences.finish());
         Ok(events)
     }
 
@@ -106,8 +115,7 @@ impl ReplyParser {
             return Err(format!("Ollama: {error}"));
         }
         if let Some(message) = chunk.message {
-            let sentences = self.sentences.push(&message.content);
-            events.extend(sentences.into_iter().map(BrainEvent::Sentence));
+            events.extend(self.sentences.push(&message.content));
             events.extend(message.tool_calls.into_iter().map(|c| BrainEvent::Play {
                 name: c.function.name,
                 args: c.function.arguments,
@@ -115,6 +123,18 @@ impl ReplyParser {
         }
         Ok(())
     }
+}
+
+/// Ollama に送る形に直す。遊びを始めた発言には、遊びの指定と、終わったことも付ける。
+/// 言葉だけを残すと、LLMがまねて、「数えよう」と言うだけで遊びを呼ばなくなる
+fn to_ollama(message: &Message) -> Vec<Value> {
+    let mut said = json!({ "role": message.role, "content": message.content });
+    let Some(play) = &message.play else {
+        return vec![said];
+    };
+    said["tool_calls"] = json!([{ "function": { "name": play.name, "arguments": play.args } }]);
+    let result = json!({ "role": "tool", "tool_name": play.name, "content": "おわり" });
+    vec![said, result]
 }
 
 impl OllamaBrain {
@@ -134,7 +154,7 @@ impl OllamaBrain {
 
     async fn chat(&self, history: &[Message], extra: Value) -> Result<reqwest::Response, String> {
         let mut messages = vec![json!({ "role": "system", "content": config::SYSTEM_PROMPT })];
-        messages.extend(history.iter().map(|m| json!(m)));
+        messages.extend(history.iter().flat_map(to_ollama));
         let mut options = json!({ "num_ctx": config::NUM_CTX, "num_predict": config::MAX_TOKENS });
         if let (Some(options), Value::Object(extra)) = (options.as_object_mut(), extra) {
             options.extend(extra);
@@ -199,6 +219,7 @@ impl Brain for OllamaBrain {
         let hello = [Message {
             role: Role::User,
             content: "こんにちは".into(),
+            play: None,
         }];
         let res = self.chat(&hello, json!({ "num_predict": 1 })).await?;
         res.bytes()
@@ -255,6 +276,33 @@ mod tests {
                 },
                 BrainEvent::Sentence("せーの".into()),
             ]
+        );
+    }
+
+    #[test]
+    fn sends_play_with_the_message_that_started_it() {
+        let message: Message = serde_json::from_value(json!({
+            "role": "assistant",
+            "content": "数えよう!",
+            "play": { "name": "count_together", "args": { "from": 1, "to": 3 } },
+        }))
+        .unwrap();
+        assert_eq!(
+            to_ollama(&message),
+            [
+                json!({
+                    "role": "assistant",
+                    "content": "数えよう!",
+                    "tool_calls": [{ "function": { "name": "count_together", "arguments": { "from": 1, "to": 3 } } }],
+                }),
+                json!({ "role": "tool", "tool_name": "count_together", "content": "おわり" }),
+            ]
+        );
+        let plain: Message =
+            serde_json::from_value(json!({ "role": "user", "content": "わんわん" })).unwrap();
+        assert_eq!(
+            to_ollama(&plain),
+            [json!({ "role": "user", "content": "わんわん" })]
         );
     }
 

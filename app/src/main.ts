@@ -1,5 +1,7 @@
-import { Conductor, type Spoken, type State } from "./conductor.ts";
+import { Conductor, FIXED_TEXTS, type Spoken, type State } from "./conductor.ts";
+import { realClock } from "./count.ts";
 import * as engines from "./engines.ts";
+import { keyVoice } from "./key-voice.ts";
 import { Player } from "./player.ts";
 
 const FILLERS = ["うーんと……", "えーっとね……", "んーとね……"];
@@ -17,11 +19,26 @@ const retry = $<HTMLButtonElement>("#retry");
 const form = $<HTMLFormElement>("#form");
 const input = $<HTMLInputElement>("#text");
 const send = $<HTMLButtonElement>("#send");
+const playBar = $<HTMLElement>("#play");
+const stop = $<HTMLButtonElement>("#stop");
 
 const player = new Player();
 let conductor: Conductor<AudioBuffer> | null = null;
 
 const synthesize = async (text: string) => player.decode(await engines.synthesize(text));
+
+const fixedClips = new Map<string, Promise<AudioBuffer>>();
+/** 決まった声は一度だけ作り、使い回す */
+function fixed(text: string): Promise<AudioBuffer> {
+  let clip = fixedClips.get(text);
+  if (!clip) {
+    clip = synthesize(text);
+    fixedClips.set(text, clip);
+    // 失敗は残さず、次に使うときに作り直す
+    clip.catch(() => fixedClips.delete(text));
+  }
+  return clip;
+}
 
 function setFace(state: State | "sleeping") {
   const wasTalking = face.dataset.state === "talking";
@@ -39,6 +56,14 @@ function setReady(ready: boolean) {
   input.disabled = !ready;
   send.disabled = !ready;
   if (ready) input.focus();
+}
+
+/** 遊びの間は入力欄をしまう。スペースキーを声の代わりに使うため */
+function showPlay(active: boolean) {
+  caption.classList.toggle("count", active);
+  playBar.hidden = !active;
+  form.hidden = active;
+  if (!active) input.focus();
 }
 
 function showProblems(problems: string[]) {
@@ -64,16 +89,21 @@ async function prepare() {
     if (!conductor) {
       const fillers: Spoken<AudioBuffer>[] = [];
       for (const text of FILLERS) fillers.push({ text, clip: await synthesize(text) });
+      for (const text of FIXED_TEXTS) await fixed(text);
       conductor = new Conductor(
         {
           startReply: engines.startReply,
           cancelReply: engines.cancelReply,
           synthesize,
+          fixed,
           play: (clip) => player.play(clip),
           stop: () => player.stop(),
           onState: setFace,
           onSpeak: (text) => (caption.textContent = text),
+          onPlay: showPlay,
           onError: (error) => void recover(error),
+          voice: keyVoice((speaking) => face.toggleAttribute("data-hearing", speaking)),
+          clock: realClock,
         },
         fillers,
       );
@@ -102,6 +132,10 @@ form.addEventListener("submit", (event) => {
   if (!text || !conductor) return;
   input.value = "";
   void conductor.hear(text);
+});
+stop.addEventListener("click", () => conductor?.stopPlay());
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") conductor?.stopPlay();
 });
 retry.addEventListener("click", () => void prepare());
 
