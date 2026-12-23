@@ -23,7 +23,7 @@ flowchart LR
 | 役割 | 使うもの |
 |---|---|
 | 頭 | gemma4:12b を Ollama で動かす。思考なし（[ADR 0003](../adrs/0003-ollama.md)、[0007](../adrs/0007-no-thinking.md)、[0008](../adrs/0008-gemma4-12b.md)） |
-| 口 | 未定 |
+| 口 | VOICEVOX の No.7（ノーマル、話者番号29）。CPU で合成する（[ADR 0011](../adrs/0011-voice-no7.md)） |
 | 耳（声の検知） | 未定 |
 | 耳（認識） | 未定 |
 | 顔・進行・掛け合い | Tauri 2 の画面側（[ADR 0005](../adrs/0005-tauri.md)） |
