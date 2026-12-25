@@ -2,7 +2,8 @@
 // 使い方: npm run record
 // 保存先は private/recordings/ だけ。外へは送らない。書き込みは、開発サーバー（recordings-plugin.ts）が受け持つ
 import sentences from "./record-sentences.json";
-import { toWav } from "./wav.ts";
+import { openMic } from "../src/mic.ts";
+import { toWav } from "../src/wav.ts";
 
 /** 音声認識のモデルが受け取る細かさ */
 const SAMPLE_RATE = 16000;
@@ -63,33 +64,25 @@ async function saveText() {
 
 /** 録音を始める。戻り値を呼ぶと、止めて保存する */
 async function startRecording(): Promise<() => Promise<void>> {
-  // 遊びと同じ条件で録る（src/mic.ts）
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: false, autoGainControl: false },
-  });
+  // アプリと同じ条件で録る
+  const mic = await openMic(true, SAMPLE_RATE);
   const chunks: Float32Array[] = [];
-  let ctx: AudioContext | undefined;
-  const close = async () => {
-    stream.getTracks().forEach((track) => track.stop());
+  const close = () => {
+    mic.close();
     bar.style.width = "0";
-    await ctx?.close();
   };
   try {
-    ctx = new AudioContext({ sampleRate: SAMPLE_RATE });
-    await ctx.audioWorklet.addModule(new URL("./recorder-worklet.js", import.meta.url));
-    const node = new AudioWorkletNode(ctx, "recorder", { channelCount: 1, channelCountMode: "explicit", numberOfOutputs: 0 });
-    node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
+    await mic.onSamples((data) => {
       chunks.push(data);
       const peak = data.reduce((max, x) => Math.max(max, Math.abs(x)), 0);
       bar.style.width = `${Math.min(100, Math.max(0, 100 + 20 * Math.log10(peak + 1e-5)))}%`;
-    };
-    ctx.createMediaStreamSource(stream).connect(node);
+    });
   } catch (error) {
-    await close();
+    close();
     throw error;
   }
   return async () => {
-    await close();
+    close();
     if (!chunks.length) throw new Error("音が届いていません");
     await call(`${id()}.wav`, { method: "PUT", headers: { "Content-Type": "audio/wav" }, body: toWav(chunks, SAMPLE_RATE) });
     await saveText();

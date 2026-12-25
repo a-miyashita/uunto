@@ -13,5 +13,10 @@ pub const VOICEVOX_URL: &str = "http://127.0.0.1:50021";
 /// No.7（ノーマル）
 pub const SPEAKER: u32 = 29;
 
+/// 音声認識（experiments/serve-asr.mjs が起動する。番号はそちらと合わせる）
+pub const EARS_URL: &str = "http://127.0.0.1:18178";
+
 pub const SYSTEM_PROMPT: &str = include_str!("../../../prompts/robot.md");
+/// 聞き返した次の返事にだけ足す指示
+pub const AFTER_ASK_BACK: &str = include_str!("../../../prompts/after-ask-back.md");
 pub const TOOLS: &str = include_str!("../../../prompts/tools.json");

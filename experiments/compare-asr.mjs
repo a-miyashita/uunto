@@ -6,6 +6,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { createServer } from "node:net";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
@@ -20,7 +21,6 @@ const { values: opt } = parseArgs({
     voicevox: { type: "string", default: "http://127.0.0.1:50021" },
   },
 });
-const PORT = 18080;
 
 const median = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
@@ -51,25 +51,38 @@ function distance(a, b) {
   return row[b.length];
 }
 
-async function transcribe(model, wav) {
+/** 空いているポート。決めておくと、同時に動いた別のサーバーの答えを受け取ることがある */
+function freePort() {
+  return new Promise((done, fail) => {
+    const server = createServer().on("error", fail);
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address();
+      server.close(() => done(port));
+    });
+  });
+}
+
+async function transcribe(base, model, wav) {
   const form = new FormData();
   form.set("file", new Blob([wav]), "voice.wav");
   form.set("language", "ja");
   form.set("temperature", "0");
   form.set("response_format", "json");
   const start = performance.now();
-  const res = await fetch(`http://127.0.0.1:${PORT}${model.path}`, { method: "POST", body: form });
+  const res = await fetch(`${base}${model.path}`, { method: "POST", body: form });
   if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
   const text = (await res.json()).text.trim();
   return { text, ms: performance.now() - start };
 }
 
-/** サーバーを起動し、使えるようになるまで待つ。止める関数を返す */
+/** サーバーを起動し、使えるようになるまで待つ。つなぎ先と、止める関数を返す */
 async function serve(model) {
   const dir = join(tools, model.server.startsWith("llama") ? "llama" : "whisper");
   const found = existsSync(dir) && (await readdir(dir, { recursive: true })).find((f) => f.endsWith(model.server));
   if (!found) throw new Error("先に node experiments/setup-asr.mjs を実行してください");
-  const child = spawn(join(dir, found), [...model.args, "--host", "127.0.0.1", "--port", String(PORT)], { cwd: tools });
+  const port = await freePort();
+  const base = `http://127.0.0.1:${port}`;
+  const child = spawn(join(dir, found), [...model.args, "--host", "127.0.0.1", "--port", String(port)], { cwd: tools });
   let log = "";
   for (const stream of [child.stdout, child.stderr]) stream.on("data", (d) => (log = (log + d).slice(-3000)));
   let failed = null;
@@ -82,8 +95,8 @@ async function serve(model) {
   const deadline = Date.now() + 60000;
   while (Date.now() < deadline) {
     if (failed || child.exitCode !== null) throw new Error(`サーバーが止まった: ${failed ?? log}`);
-    const ok = await fetch(`http://127.0.0.1:${PORT}/health`).then((r) => r.ok, () => false);
-    if (ok) return stop;
+    const ok = await fetch(`${base}/health`).then((r) => r.ok, () => false);
+    if (ok) return { base, stop };
     await sleep(300);
   }
   await stop();
@@ -111,15 +124,15 @@ const clips = await Promise.all(
 const report = [];
 for (const model of models) {
   console.log(`\n■ ${model.name}`);
-  let stop;
+  let server;
   try {
-    stop = await serve(model);
+    server = await serve(model);
     // 最初の1回は、モデルの準備の分だけ遅いので数えない
-    await transcribe(model, clips[0].wav);
+    await transcribe(server.base, model, clips[0].wav);
     const rows = [];
     for (let round = 0; round < Number(opt.rounds); round++) {
       for (const clip of clips) {
-        const { text, ms } = await transcribe(model, clip.wav);
+        const { text, ms } = await transcribe(server.base, model, clip.wav);
         const heard = await reading(text);
         const errors = distance(clip.reading, heard);
         rows.push({ id: clip.id, expected: clip.text, text, ms: Math.round(ms), errors, length: clip.reading.length });
@@ -131,7 +144,7 @@ for (const model of models) {
     console.log(`  失敗: ${error.message}`);
     process.exitCode = 1;
   } finally {
-    await stop?.();
+    await server?.stop();
   }
 }
 

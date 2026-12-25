@@ -13,6 +13,7 @@ function fakeMic(echoCancellation = true) {
     level: () => state.db,
     settings: { echoCancellation },
     onLost: (callback) => (state.lose = callback),
+    onSamples: async () => {},
     close: () => state.closed++,
   };
   return { mic, state };
