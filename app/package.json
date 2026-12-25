@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "test": "node --test --test-timeout=5000 \"src/**/*.test.ts\" \"experiments/**/*.test.ts\"",
     "tauri": "tauri",
-    "mic-check": "tauri dev --config src-tauri/mic-check.conf.json"
+    "mic-check": "tauri dev --config src-tauri/mic-check.conf.json",
+    "record": "tauri dev --config src-tauri/record.conf.json"
   },
   "dependencies": {
     "@tauri-apps/api": "^2"

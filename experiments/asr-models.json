@@ -1,0 +1,70 @@
+{
+  "files": [
+    {
+      "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-win-vulkan-x64.zip",
+      "sha256": "0fc304dd213c509effb10065311497023d1e708f69e0a7aee3a666812d4fd0e4",
+      "unzip": "llama"
+    },
+    {
+      "url": "https://github.com/ggml-org/whisper.cpp/releases/download/b5907/whisper-blas-bin-x64.zip",
+      "sha256": "98a4691eb23a3a2afe91b0773bea5b2b4bcd5e7432a49e588724e84268711f11",
+      "unzip": "whisper"
+    },
+    {
+      "url": "https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/b98bf4381df3b400b929dcaff0dc83b6dafe221b/Qwen3-ASR-0.6B-Q8_0.gguf",
+      "sha256": "05c9e10cecb37f6fc0cac0e786195dba82f12c15021f0b8a09473dbf3b6f090d"
+    },
+    {
+      "url": "https://huggingface.co/ggml-org/Qwen3-ASR-0.6B-GGUF/resolve/b98bf4381df3b400b929dcaff0dc83b6dafe221b/mmproj-Qwen3-ASR-0.6B-Q8_0.gguf",
+      "sha256": "3b5e371a03e7d14bc1b5a66f38ff3c5eec3a99b3f96deb72b3814da9adafb16d"
+    },
+    {
+      "url": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/Qwen3-ASR-1.7B-Q8_0.gguf",
+      "sha256": "cd5f5ce9d7c9c03ff47d54d7f2726e63a39e61e3001640c5d08b6e4d3aed1e6d"
+    },
+    {
+      "url": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
+      "sha256": "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883"
+    },
+    {
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
+      "sha256": "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"
+    },
+    {
+      "url": "https://huggingface.co/kotoba-tech/kotoba-whisper-v2.0-ggml/resolve/e3a0cf6a62b95911703cfb97d819292e058f12c3/ggml-kotoba-whisper-v2.0-q5_0.bin",
+      "sha256": "4a3b92192b5d3578ff854a5876213e2e27af0c2d357492c2d14271e82c303658"
+    }
+  ],
+  "models": [
+    {
+      "name": "qwen3-asr-0.6b-gpu",
+      "server": "llama-server.exe",
+      "args": ["-m", "Qwen3-ASR-0.6B-Q8_0.gguf", "--mmproj", "mmproj-Qwen3-ASR-0.6B-Q8_0.gguf", "-c", "4096", "--offline", "--no-cache-prompt", "--cache-ram", "0"],
+      "path": "/v1/audio/transcriptions"
+    },
+    {
+      "name": "qwen3-asr-0.6b-cpu",
+      "server": "llama-server.exe",
+      "args": ["-m", "Qwen3-ASR-0.6B-Q8_0.gguf", "--mmproj", "mmproj-Qwen3-ASR-0.6B-Q8_0.gguf", "-c", "4096", "--offline", "--no-cache-prompt", "--cache-ram", "0", "--device", "none", "--mmproj-device", "none"],
+      "path": "/v1/audio/transcriptions"
+    },
+    {
+      "name": "qwen3-asr-1.7b-gpu",
+      "server": "llama-server.exe",
+      "args": ["-m", "Qwen3-ASR-1.7B-Q8_0.gguf", "--mmproj", "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf", "-c", "4096", "--offline", "--no-cache-prompt", "--cache-ram", "0"],
+      "path": "/v1/audio/transcriptions"
+    },
+    {
+      "name": "whisper-turbo-cpu",
+      "server": "whisper-server.exe",
+      "args": ["-m", "ggml-large-v3-turbo-q5_0.bin", "-l", "ja", "-t", "6", "-ac", "768"],
+      "path": "/inference"
+    },
+    {
+      "name": "kotoba-whisper-cpu",
+      "server": "whisper-server.exe",
+      "args": ["-m", "ggml-kotoba-whisper-v2.0-q5_0.bin", "-l", "ja", "-t", "6", "-ac", "768"],
+      "path": "/inference"
+    }
+  ]
+}

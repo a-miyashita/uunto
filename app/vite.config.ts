@@ -1,10 +1,14 @@
+import { fileURLToPath } from "node:url";
 import { defineConfig } from "vite";
+import { recordings } from "./experiments/recordings-plugin.ts";
 // @ts-expect-error type error without @types/node package
 import process from "node:process";
 const host = process.env.TAURI_DEV_HOST;
 
 // https://vite.dev/config/
-export default defineConfig(() => ({
+export default defineConfig(({ mode }) => ({
+  // 録音の画面（npm run record）のときだけ、録音を保存できるようにする
+  plugins: mode === "record" ? [recordings(fileURLToPath(new URL("../private/recordings/", import.meta.url)))] : [],
 
   // Vite options tailored for Tauri development and only applied in `tauri dev` or `tauri build`
   //
