@@ -16,3 +16,4 @@
 | [0010](0010-keep-text-input.md) | 文字入力を最後まで残す | 提案 |
 | [0011](0011-voice-no7.md) | ロボットの声は VOICEVOX の No.7（ノーマル）にし、CPU で合成する | 承認済 |
 | [0012](0012-vanilla-typescript.md) | 画面はフレームワークを使わない TypeScript で作る | 承認済 |
+| [0013](0013-voice-by-loudness.md) | 声の有無は、エコー除去したマイクの音の大きさで見分ける | 提案 |

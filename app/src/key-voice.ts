@@ -1,14 +1,13 @@
 import type { VoiceSource } from "./count.ts";
 
-/** スペースキーを押している間を、声が出ている間とみなす。マイクをつなぐまでの代わり */
-export function keyVoice(onChange: (speaking: boolean) => void): VoiceSource {
+/** スペースキーを押している間を、声が出ている間とみなす。マイクが使えないときや、大人が手伝うときに使う */
+export function keyVoice(): VoiceSource {
   return {
     listen(onStart, onEnd) {
       let down = false;
       const set = (next: boolean) => {
         if (next === down) return;
         down = next;
-        onChange(down);
         (down ? onStart : onEnd)();
       };
       const onKey = (event: KeyboardEvent) => {
@@ -27,7 +26,6 @@ export function keyVoice(onChange: (speaking: boolean) => void): VoiceSource {
         window.removeEventListener("keydown", onKey);
         window.removeEventListener("keyup", onKey);
         window.removeEventListener("blur", onBlur);
-        if (down) onChange(false);
       };
     },
   };

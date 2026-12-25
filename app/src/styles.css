@@ -139,6 +139,17 @@ main {
   font-size: 17px;
 }
 
+/* マイクが開いている間だけの印 */
+#mic[data-status="on"]::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #d8342b;
+}
+
 #problems {
   margin: 0 0 12px;
   padding-left: 1.4em;

@@ -2,6 +2,7 @@
 // 使い方: npm run mic-check（VOICEVOX を起動しておく）
 // 音の大きさだけを数字にする。録音は残さず、どこにも送らない。
 import { synthesize } from "../src/engines.ts";
+import { openMic } from "../src/mic.ts";
 import { Player } from "../src/player.ts";
 import { summarize } from "./mic-stats.ts";
 
@@ -23,29 +24,15 @@ async function withMic<T>(
   echoCancellation: boolean,
   use: (measure: (work: () => Promise<unknown>) => Promise<number[]>, applied: string) => Promise<T>,
 ): Promise<T> {
-  // エコー除去の効果だけを見るため、ほかの加工は切る
-  const stream = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation, noiseSuppression: false, autoGainControl: false },
-  });
-  const ctx = new AudioContext();
+  const mic = await openMic(echoCancellation);
   try {
-    await ctx.resume();
-    const analyser = ctx.createAnalyser();
-    analyser.fftSize = 1024;
-    ctx.createMediaStreamSource(stream).connect(analyser);
-    const samples = new Float32Array(analyser.fftSize);
-    const level = () => {
-      analyser.getFloatTimeDomainData(samples);
-      const power = samples.reduce((sum, x) => sum + x * x, 0) / samples.length;
-      return 10 * Math.log10(power + 1e-10);
-    };
-    const settings = stream.getAudioTracks()[0].getSettings();
+    const { settings } = mic;
     // 頼んだとおりに効いているとは限らないので、実際の設定も残す
     const applied = `エコー除去=${settings.echoCancellation} 雑音除去=${settings.noiseSuppression} 自動音量=${settings.autoGainControl}`;
     return await use(async (work) => {
       const levels: number[] = [];
       const timer = setInterval(() => {
-        const db = level();
+        const db = mic.level();
         levels.push(db);
         bar.style.width = `${Math.max(0, Math.min(100, ((db + 80) / 80) * 100))}%`;
       }, SAMPLE_MS);
@@ -57,8 +44,7 @@ async function withMic<T>(
       return levels;
     }, applied);
   } finally {
-    stream.getTracks().forEach((track) => track.stop());
-    await ctx.close();
+    mic.close();
   }
 }
 
