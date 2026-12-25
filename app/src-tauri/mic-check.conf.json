@@ -1,0 +1,7 @@
+{
+  "app": {
+    "windows": [
+      { "title": "マイクの検証", "url": "experiments/mic-check.html", "width": 900, "height": 820 }
+    ]
+  }
+}

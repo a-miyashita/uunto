@@ -33,6 +33,7 @@
 | `docs/plans/` | 開発中の計画と申し送り。次にやること、未確認の事項 |
 | `prompts/` | ロボットの性格と、LLMから呼べる遊びの定義 |
 | `experiments/` | 検証用スクリプト（Node.js、依存パッケージなし） |
+| `app/experiments/` | アプリと同じ WebView2 の上で動かす、検証用の画面 |
 | `app/` | デスクトップアプリ（Tauri 2）。`src/` が画面側、`src-tauri/` が Rust 側 |
 | `AGENTS.md` | 開発のルール。ドキュメントの書き方も含む |
 
