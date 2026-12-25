@@ -14,13 +14,16 @@ export async function openMic(echoCancellation: boolean): Promise<Mic> {
     audio: { echoCancellation, noiseSuppression: false, autoGainControl: false },
   });
   const [track] = stream.getAudioTracks();
-  const ctx = new AudioContext();
+  let ctx: AudioContext | undefined;
   const close = () => {
     track.stop();
-    void ctx.close();
+    void ctx?.close();
   };
   try {
+    ctx = new AudioContext();
     await ctx.resume();
+    // 待つ間に外れると、外れた知らせ（ended）はもう来ない
+    if (track.readyState === "ended") throw new Error("開く途中でマイクが外れた");
     const analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
     ctx.createMediaStreamSource(stream).connect(analyser);

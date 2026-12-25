@@ -54,3 +54,27 @@ test("急に始まって続く物音は、しばらくすると周りの音と�
   const events = listen([3000, -66], [10000, -45]);
   assert.deepEqual(events.map(([type]) => type), ["start", "end"]);
 });
+
+test("声が終わった後の短い物音では、終わりが遅れない", () => {
+  const click: [number, number][] = [[1000, -66], [400, -40], [180, -66], [20, -50], [1000, -66]];
+  assert.deepEqual(listen(...click), [
+    ["start", 1060],
+    ["end", 1660, 260],
+  ]);
+  // 終わりを決める間ぎわに鳴っても、遅れるのは物音の長さだけ
+  const repeated = Array.from({ length: 10 }, (): [number, number][] => [[180, -66], [40, -50]]).flat();
+  const events = listen([1000, -66], [400, -40], ...repeated);
+  assert.equal(events[1][0], "end");
+  assert.ok(events[1][1] <= 1700);
+});
+
+test("開いた直後から出ている声も聞き取る", () => {
+  assert.deepEqual(listen([600, -40], [1000, -66]), [
+    ["start", 60],
+    ["end", 860, 260],
+  ]);
+});
+
+test("開いた直後だけ音が小さくても、周りの音を声とみなさない", () => {
+  assert.deepEqual(listen([200, -90], [5000, -52]), []);
+});

@@ -15,36 +15,54 @@ export const DETECTOR = {
   floorRank: 0.1,
   /** 周りの静かさの下限（dB）。とても静かなときに、わずかな音で反応しないようにする */
   minFloorDb: -70,
+  /** 開いた直後の音は安定しないことがあるので、この長さだけ、周りの静かさを求めるのに使わない */
+  settleMs: 300,
+  /** 開いてからこの長さは、周りの静かさをまだ決められないので、openingFloorDb とみなす */
+  openingMs: 1000,
+  openingFloorDb: -60,
 };
 
 export type VoiceEvent = { type: "start" } | { type: "end"; agoMs: number };
 
 export class VoiceDetector {
   private readonly recent: { at: number; db: number }[] = [];
+  private openedAt: number | null = null;
   private speaking = false;
-  /** いまの状態と食い違う音が、いつから続いているか */
-  private changedAt: number | null = null;
+  /** 声とみなせる大きさの音が、いつから続いているか */
+  private loudSince: number | null = null;
+  /** 声が、いつから途切れているか。短い物音では、途切れが終わったとみなさない */
+  private quietSince: number | null = null;
 
   /** 大きさを1つ受け取る。声が始まったか終わったと分かれば、知らせる */
   push(db: number, now: number): VoiceEvent | null {
-    this.recent.push({ at: now, db });
-    while (this.recent[0].at < now - DETECTOR.floorMs) this.recent.shift();
+    const over = db - this.floor(db, now);
+    const loud = over >= (this.speaking ? DETECTOR.endDb : DETECTOR.startDb);
+    if (loud) this.loudSince ??= now;
+    else this.loudSince = null;
+    const isVoice = this.loudSince !== null && now - this.loudSince >= DETECTOR.startMs;
 
-    const over = db - this.floor();
-    const changing = this.speaking ? over < DETECTOR.endDb : over >= DETECTOR.startDb;
-    if (!changing) {
-      this.changedAt = null;
-      return null;
+    if (!this.speaking) {
+      if (!isVoice) return null;
+      this.speaking = true;
+      this.quietSince = null;
+      return { type: "start" };
     }
-    this.changedAt ??= now;
-    const lasted = now - this.changedAt;
-    if (lasted < (this.speaking ? DETECTOR.endMs : DETECTOR.startMs)) return null;
-    this.speaking = !this.speaking;
-    this.changedAt = null;
-    return this.speaking ? { type: "start" } : { type: "end", agoMs: lasted };
+    if (isVoice) this.quietSince = null;
+    else if (!loud) this.quietSince ??= now;
+    // 音が出ている間は、声の続きか物音かが分かるまで決めない
+    if (loud || this.quietSince === null || now - this.quietSince < DETECTOR.endMs) return null;
+    const agoMs = now - this.quietSince;
+    this.speaking = false;
+    return { type: "end", agoMs };
   }
 
-  private floor(): number {
+  /** 周りの静かさ（dB） */
+  private floor(db: number, now: number): number {
+    this.openedAt ??= now;
+    const opened = now - this.openedAt;
+    if (opened >= DETECTOR.settleMs) this.recent.push({ at: now, db });
+    if (opened < DETECTOR.openingMs) return DETECTOR.openingFloorDb;
+    while (this.recent[0].at < now - DETECTOR.floorMs) this.recent.shift();
     const sorted = this.recent.map((x) => x.db).sort((a, b) => a - b);
     return Math.max(DETECTOR.minFloorDb, sorted[Math.floor(sorted.length * DETECTOR.floorRank)]);
   }

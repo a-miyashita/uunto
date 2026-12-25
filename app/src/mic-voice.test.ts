@@ -35,6 +35,10 @@ test("聞いている間だけマイクを開き、声の始まりを知らせ�
   state.db = -40;
   await new Promise((resolve) => setTimeout(resolve, 200));
   assert.deepEqual(log, ["opening", "on", "start"]);
+  // 消音などで完全な無音になっても、声の終わりを知らせる
+  state.db = -100;
+  await new Promise((resolve) => setTimeout(resolve, 400));
+  assert.deepEqual(log, ["opening", "on", "start", "end"]);
   stop();
   stop();
   assert.equal(state.closed, 1);

@@ -3,7 +3,7 @@ import type { Mic } from "./mic.ts";
 import { VoiceDetector } from "./voice-detector.ts";
 
 const SAMPLE_MS = 20;
-/** これより小さければ、まだ音が届いていない */
+/** 開いた直後にこれより小さければ、まだ音が届いていない */
 const NO_SIGNAL_DB = -99;
 
 /** opening は開くのを待つ間、on は開いている間、failed は使えなかったとき */
@@ -42,9 +42,12 @@ export function micVoice(open: () => Promise<Mic>, onStatus: (status: MicStatus)
         mic.onLost(() => fail(new Error("マイクが外れた")));
         onStatus("on");
         const detector = new VoiceDetector();
+        let arrived = false;
         timer = setInterval(() => {
           const db = opened.level();
-          if (db <= NO_SIGNAL_DB) return;
+          // 届き始めた後の無音は、マイクの消音などによる本物の静けさなので、声の終わりとして扱う
+          arrived ||= db > NO_SIGNAL_DB;
+          if (!arrived) return;
           const event = detector.push(db, performance.now());
           if (!event) return;
           speaking = event.type === "start";
