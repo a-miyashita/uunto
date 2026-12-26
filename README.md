@@ -57,13 +57,12 @@ Ollama と、CPU モードの VOICEVOX を起動しておきます。モデル�
 
 ```powershell
 ollama pull gemma4:12b
-node experiments/setup-asr.mjs   # 音声認識（約4.7GB。比較に使ったモデルも含む）
 cd app
 npm install
-npm run ears                     # 音声認識のサーバー。動かしたままにする
+npm run setup                    # 音声認識のサーバーとモデル（約2.6GB）
 ```
 
-別のターミナルで、`app` からアプリを起動します。音声認識のサーバーがなくても、文字では話せます。
+`app` からアプリを起動します。音声認識のサーバーは、アプリが起動し、アプリと一緒に終わります。
 
 ```powershell
 npm run tauri dev

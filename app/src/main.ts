@@ -175,6 +175,8 @@ async function prepare() {
   try {
     const problems = await engines.checkEngines();
     if (problems.length) return showProblems(problems);
+    // 耳のモデルの読み込みに時間がかかるので、先に始めておく。使えない理由は openEar で出す
+    if (useMic) void engines.checkEars().catch(console.error);
     await engines.warmUp();
     if (!conductor) {
       const fillers: Spoken<AudioBuffer>[] = [];

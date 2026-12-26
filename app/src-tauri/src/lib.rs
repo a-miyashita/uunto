@@ -2,6 +2,7 @@ mod brain;
 mod config;
 mod ears;
 mod mouth;
+mod sidecar;
 mod speech;
 
 use brain::{Brain, BrainEvent, Message, OllamaBrain};
@@ -9,7 +10,7 @@ use ears::{Ears, QwenEars};
 use mouth::{Mouth, VoicevoxMouth};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
-use tauri::{State, async_runtime::JoinHandle, ipc};
+use tauri::{App, Manager, State, async_runtime::JoinHandle, ipc};
 
 struct Engines {
     brain: Arc<dyn Brain>,
@@ -17,6 +18,22 @@ struct Engines {
     ears: Arc<dyn Ears>,
     /// いま作っている返事。同時に作るのは1つだけ
     reply: Mutex<Option<JoinHandle<()>>>,
+}
+
+impl Engines {
+    fn new(app: &App) -> tauri::Result<Self> {
+        let paths = app.path();
+        // npm run setup（app/scripts/setup.mjs）が置く場所と合わせる
+        let llama = paths.resource_dir()?.join("llama");
+        let models_dir = paths.app_local_data_dir()?.join("models");
+        let logs = paths.app_log_dir()?;
+        Ok(Self {
+            brain: Arc::new(OllamaBrain::new()),
+            mouth: Arc::new(VoicevoxMouth::new()),
+            ears: Arc::new(QwenEars::new(&llama, &models_dir, &logs)),
+            reply: Mutex::new(None),
+        })
+    }
 }
 
 #[derive(Clone, Serialize)]
@@ -119,13 +136,7 @@ async fn transcribe(
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
-        .manage(Engines {
-            brain: Arc::new(OllamaBrain::new()),
-            mouth: Arc::new(VoicevoxMouth::new()),
-            ears: Arc::new(QwenEars::new()),
-            reply: Mutex::new(None),
-        })
+    let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             check_engines,
             warm_up,
@@ -135,6 +146,10 @@ pub fn run() {
             check_ears,
             transcribe
         ])
-        .run(tauri::generate_context!())
+        .build(tauri::generate_context!())
         .expect("アプリを起動できない");
+    // 窓は run の中で開くので、画面から呼ばれるより先に用意できる
+    let engines = Engines::new(&app).expect("データの置き場所が分からない");
+    app.manage(engines);
+    app.run(|_, _| {});
 }

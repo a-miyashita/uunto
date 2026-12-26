@@ -13,8 +13,19 @@ pub const VOICEVOX_URL: &str = "http://127.0.0.1:50021";
 /// No.7（ノーマル）
 pub const SPEAKER: u32 = 29;
 
-/// 音声認識（experiments/serve-asr.mjs が起動する。番号はそちらと合わせる）
-pub const EARS_URL: &str = "http://127.0.0.1:18178";
+/// 音声認識のモデル。取得する版は app/scripts/setup.json で決める
+pub const EARS_MODEL: &str = "Qwen3-ASR-1.7B-Q8_0.gguf";
+pub const EARS_MMPROJ: &str = "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf";
+/// 聞くのは1つずつで、長くても10秒。使うGPUメモリを減らす
+pub const EARS_ARGS: &[&str] = &[
+    "-np",
+    "1",
+    "-c",
+    "1024",
+    "--no-cache-prompt",
+    "--cache-ram",
+    "0",
+];
 /// 書き起こす長さの上限。同じ音を繰り返し続けたときに止める。10秒の発話なら届かない見込み
 pub const EARS_MAX_TOKENS: u32 = 128;
 
