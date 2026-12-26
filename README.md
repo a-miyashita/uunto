@@ -14,7 +14,7 @@
 
 ## 方針
 
-- **すべてローカルで動かす。** 音声も会話も外部サービスに送らない
+- **ローカルだけで動かせる状態を保つ。** いまは、音声も会話も外部サービスに送らない
 - **掛け合いのテンポはプログラムが握る。** LLMは「何をして遊ぶか」と自由会話を担当する
 - **待ち時間は演出にする。** 考えている顔と声を見せて、黙り込まない
 - **小さく確かめながら進める。** 文字入力 → 声 → 掛け合い → マイクの順
@@ -28,11 +28,28 @@
 
 | パス | 内容 |
 |---|---|
-| `docs/handoff.md` | 開発マシンでの始め方、次にやること、未確認の事項 |
-| `docs/architecture.md` | 全体の構成と、掛け合いの状態遷移 |
-| `docs/decisions.md` | 決めたことと、その理由 |
+| `docs/specs/` | いま正しい仕様。全体の構成、窓口、掛け合いの状態遷移 |
+| `docs/adrs/` | 設計の決定と、その理由 |
+| `docs/plans/` | 開発中の計画と申し送り。次にやること、未確認の事項 |
 | `prompts/` | ロボットの性格と、LLMから呼べる遊びの定義 |
 | `experiments/` | 検証用スクリプト（Node.js、依存パッケージなし） |
 | `app/` | デスクトップアプリ（v0.1で追加予定） |
+| `AGENTS.md` | 開発のルール。ドキュメントの書き方も含む |
 
-はじめに [docs/handoff.md](docs/handoff.md) を読んでください。
+## 開発の準備
+
+開発と検証は、GPUを積んだ Windows マシンで行います。
+
+必要なもの: Git、Node.js 20以上、Ollama、VOICEVOX（または AivisSpeech）。
+Rust と Tauri の準備は、アプリを作り始めるときでかまいません。
+
+```powershell
+git clone https://github.com/a-miyashita/uunto
+cd uunto
+git config core.hooksPath .githooks
+git config user.email "<GitHubのnoreplyアドレス>"
+```
+
+noreplyアドレスは GitHub の Settings → Emails にあります。`core.hooksPath` を設定すると、録音ファイルや通常のメールアドレスでのコミットが止まります。
+
+準備ができたら、[docs/plans/handoff.md](docs/plans/handoff.md) で次にやることを確かめてください。
