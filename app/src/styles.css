@@ -132,7 +132,8 @@ main {
   line-height: 1.1;
 }
 
-#play {
+#play,
+#ears {
   display: flex;
   align-items: center;
   gap: 18px;
@@ -140,7 +141,7 @@ main {
 }
 
 /* マイクが開いている間だけの印 */
-#mic[data-status="on"]::before {
+.mic[data-status="on"]::before {
   content: "";
   display: inline-block;
   width: 14px;

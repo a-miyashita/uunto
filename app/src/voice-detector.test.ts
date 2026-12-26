@@ -78,3 +78,16 @@ test("開いた直後から出ている声も聞き取る", () => {
 test("開いた直後だけ音が小さくても、周りの音を声とみなさない", () => {
   assert.deepEqual(listen([200, -90], [5000, -52]), []);
 });
+
+test("途切れを知らせるようにすると、終わりの前に1回だけ知らせ、続ければまた知らせる", () => {
+  const detector = new VoiceDetector({ endMs: 1200, pauseMs: 600 });
+  const events: [type: string, at: number][] = [];
+  let now = 0;
+  for (const [ms, db] of [[1000, -66], [400, -40], [800, -66], [400, -40], [2000, -66]]) {
+    for (let t = 0; t < ms; t += STEP, now += STEP) {
+      const event = detector.push(db, now);
+      if (event) events.push([event.type, now]);
+    }
+  }
+  assert.deepEqual(events, [["start", 1060], ["pause", 2000], ["pause", 3200], ["end", 3800]]);
+});

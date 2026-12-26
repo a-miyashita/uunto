@@ -22,7 +22,15 @@ export const DETECTOR = {
   openingFloorDb: -60,
 };
 
-export type VoiceEvent = { type: "start" } | { type: "end"; agoMs: number };
+/** pause は、声が途切れた知らせ。声が続けば、もう一度来ることがある */
+export type VoiceEvent = { type: "start" } | { type: "pause" } | { type: "end"; agoMs: number };
+
+export interface DetectorOptions {
+  /** これより短い途切れは、声の続きとみなす */
+  endMs?: number;
+  /** 途切れがこの長さになったら、終わりと決める前に知らせる。省くと知らせない */
+  pauseMs?: number;
+}
 
 export class VoiceDetector {
   private readonly recent: { at: number; db: number }[] = [];
@@ -32,6 +40,21 @@ export class VoiceDetector {
   private loudSince: number | null = null;
   /** 声が、いつから途切れているか。短い物音では、途切れが終わったとみなさない */
   private quietSince: number | null = null;
+  private paused = false;
+  /** いまの声を使わないと決めたか */
+  private skipping = false;
+  private readonly endMs: number;
+  private readonly pauseMs: number;
+
+  constructor({ endMs = DETECTOR.endMs, pauseMs = Infinity }: DetectorOptions = {}) {
+    this.endMs = endMs;
+    this.pauseMs = pauseMs;
+  }
+
+  /** いまの声は使わない。次の声を早く受け取れるよう、短い途切れで終わりとみなす */
+  skip() {
+    this.skipping = this.speaking;
+  }
 
   /** 大きさを1つ受け取る。声が始まったか終わったと分かれば、知らせる */
   push(db: number, now: number): VoiceEvent | null {
@@ -45,14 +68,23 @@ export class VoiceDetector {
       if (!isVoice) return null;
       this.speaking = true;
       this.quietSince = null;
+      this.paused = false;
       return { type: "start" };
     }
-    if (isVoice) this.quietSince = null;
-    else if (!loud) this.quietSince ??= now;
+    if (isVoice) {
+      this.quietSince = null;
+      this.paused = false;
+    } else if (!loud) this.quietSince ??= now;
     // 音が出ている間は、声の続きか物音かが分かるまで決めない
-    if (loud || this.quietSince === null || now - this.quietSince < DETECTOR.endMs) return null;
+    if (loud || this.quietSince === null) return null;
     const agoMs = now - this.quietSince;
+    if (agoMs < (this.skipping ? Math.min(this.endMs, DETECTOR.endMs) : this.endMs)) {
+      if (this.paused || agoMs < this.pauseMs) return null;
+      this.paused = true;
+      return { type: "pause" };
+    }
     this.speaking = false;
+    this.skipping = false;
     return { type: "end", agoMs };
   }
 

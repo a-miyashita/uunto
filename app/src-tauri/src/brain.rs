@@ -137,6 +137,19 @@ fn to_ollama(message: &Message) -> Vec<Value> {
     vec![said, result]
 }
 
+/// 直前の返事が、「○○っていった?」という聞き返しだったか。
+/// 続けて聞き返さないことは、プロンプトに書くだけでは守られないので、ここで見分ける
+fn just_asked_back(history: &[Message]) -> bool {
+    let last = history
+        .iter()
+        .rev()
+        .find(|m| matches!(m.role, Role::Assistant));
+    last.is_some_and(|m| {
+        let said = m.content.trim_end_matches(['?', '？', '!', '！', ' ']);
+        said.ends_with("っていった") || said.ends_with("って言った")
+    })
+}
+
 impl OllamaBrain {
     pub fn new() -> Self {
         Self {
@@ -155,6 +168,9 @@ impl OllamaBrain {
     async fn chat(&self, history: &[Message], extra: Value) -> Result<reqwest::Response, String> {
         let mut messages = vec![json!({ "role": "system", "content": config::SYSTEM_PROMPT })];
         messages.extend(history.iter().flat_map(to_ollama));
+        if just_asked_back(history) {
+            messages.push(json!({ "role": "system", "content": config::AFTER_ASK_BACK }));
+        }
         let mut options = json!({ "num_ctx": config::NUM_CTX, "num_predict": config::MAX_TOKENS });
         if let (Some(options), Value::Object(extra)) = (options.as_object_mut(), extra) {
             options.extend(extra);
@@ -250,6 +266,21 @@ impl Brain for OllamaBrain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn knows_when_the_last_reply_asked_back() {
+        let said = |role, content: &str| Message {
+            role,
+            content: content.into(),
+            play: None,
+        };
+        let asked = said(Role::Assistant, "もけらんぷっていった?");
+        let user = || said(Role::User, "ぺろんちょ");
+        assert!(just_asked_back(&[user(), asked.clone(), user()]));
+        let answer = said(Role::Assistant, "ぺろんちょ! どんな音?");
+        assert!(!just_asked_back(&[user(), asked, user(), answer, user()]));
+        assert!(!just_asked_back(&[user()]));
+    }
 
     #[test]
     fn parses_lines_split_in_the_middle_of_a_character() {

@@ -49,7 +49,7 @@ export function micVoice(open: () => Promise<Mic>, onStatus: (status: MicStatus)
           arrived ||= db > NO_SIGNAL_DB;
           if (!arrived) return;
           const event = detector.push(db, performance.now());
-          if (!event) return;
+          if (!event || event.type === "pause") return;
           speaking = event.type === "start";
           if (event.type === "start") onStart();
           else onEnd(event.agoMs);

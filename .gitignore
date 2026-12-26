@@ -16,6 +16,9 @@
 # --- 検証結果 ---
 /experiments/results/
 
+# --- 検証用に取得した道具とモデル ---
+/experiments/tools/
+
 # --- ビルド ---
 node_modules/
 dist/
