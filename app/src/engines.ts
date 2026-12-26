@@ -5,6 +5,10 @@ import type { Message, ReplyEvent } from "./conductor.ts";
 export const checkEngines = () => invoke<string[]>("check_engines");
 export const warmUp = () => invoke<void>("warm_up");
 export const synthesize = (text: string) => invoke<ArrayBuffer>("synthesize", { text });
+/** 声の聞き取りを確かめ、準備する。使えなければ理由、使えれば null */
+export const checkEars = () => invoke<string | null>("check_ears");
+/** WAV を書き起こす。言葉がなければ空 */
+export const transcribe = (wav: ArrayBuffer) => invoke<string>("transcribe", wav);
 export const cancelReply = () => invoke<void>("cancel_reply");
 
 export function startReply(history: Message[], onEvent: (event: ReplyEvent) => void) {

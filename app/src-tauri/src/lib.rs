@@ -1,9 +1,11 @@
 mod brain;
 mod config;
+mod ears;
 mod mouth;
 mod speech;
 
 use brain::{Brain, BrainEvent, Message, OllamaBrain};
+use ears::{Ears, QwenEars};
 use mouth::{Mouth, VoicevoxMouth};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
@@ -12,6 +14,7 @@ use tauri::{State, async_runtime::JoinHandle, ipc};
 struct Engines {
     brain: Arc<dyn Brain>,
     mouth: Arc<dyn Mouth>,
+    ears: Arc<dyn Ears>,
     /// いま作っている返事。同時に作るのは1つだけ
     reply: Mutex<Option<JoinHandle<()>>>,
 }
@@ -93,12 +96,34 @@ async fn synthesize(text: String, engines: State<'_, Engines>) -> Result<ipc::Re
         .map(ipc::Response::new)
 }
 
+/// 声の聞き取りを確かめ、準備する。使えなければ理由を返す。使えなくても、文字では話せる
+#[tauri::command]
+async fn check_ears(engines: State<'_, Engines>) -> Result<Option<String>, String> {
+    Ok(match engines.ears.check().await {
+        None => engines.ears.warm_up().await.err(),
+        problem => problem,
+    })
+}
+
+/// WAV を書き起こす。言葉がなければ空を返す
+#[tauri::command]
+async fn transcribe(
+    request: ipc::Request<'_>,
+    engines: State<'_, Engines>,
+) -> Result<String, String> {
+    let ipc::InvokeBody::Raw(wav) = request.body() else {
+        return Err("WAV が届いていない".into());
+    };
+    engines.ears.transcribe(wav.clone()).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .manage(Engines {
             brain: Arc::new(OllamaBrain::new()),
             mouth: Arc::new(VoicevoxMouth::new()),
+            ears: Arc::new(QwenEars::new()),
             reply: Mutex::new(None),
         })
         .invoke_handler(tauri::generate_handler![
@@ -106,7 +131,9 @@ pub fn run() {
             warm_up,
             start_reply,
             cancel_reply,
-            synthesize
+            synthesize,
+            check_ears,
+            transcribe
         ])
         .run(tauri::generate_context!())
         .expect("アプリを起動できない");

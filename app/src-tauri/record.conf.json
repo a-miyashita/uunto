@@ -1,0 +1,6 @@
+{
+  "build": { "beforeDevCommand": "npm run dev -- --mode record" },
+  "app": {
+    "windows": [{ "title": "声の録音", "url": "experiments/record.html", "width": 900, "height": 720 }]
+  }
+}

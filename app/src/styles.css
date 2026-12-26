@@ -89,6 +89,7 @@ main {
 [data-state="sleeping"] :is(.shut, .small),
 [data-state="idle"] :is(.happy, .smile),
 [data-state="thinking"] :is(.open, .small),
+[data-state="listening"] :is(.open, .smile),
 [data-state="talking"] :is(.open, .talk) {
   display: inline;
 }
@@ -105,6 +106,12 @@ main {
   animation: blink 0.8s ease-in-out infinite alternate;
 }
 
+/* 声が聞こえている */
+[data-hearing] .lamp {
+  fill: #ff8a3d;
+  stroke-width: 9;
+}
+
 @keyframes blink {
   to {
     fill: #ff8a3d;
@@ -117,6 +124,31 @@ main {
   font-size: clamp(20px, 3.4vw, 30px);
   line-height: 1.5;
   text-align: center;
+}
+
+#caption.count {
+  font-size: clamp(56px, 14vh, 120px);
+  font-weight: bold;
+  line-height: 1.1;
+}
+
+#play,
+#ears {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  font-size: 17px;
+}
+
+/* マイクが開いている間だけの印 */
+.mic[data-status="on"]::before {
+  content: "";
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  margin-right: 8px;
+  border-radius: 50%;
+  background: #d8342b;
 }
 
 #problems {
