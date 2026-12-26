@@ -158,6 +158,45 @@ main {
   line-height: 1.7;
 }
 
+/* 文が多いので、小さい窓では画面を下へ送れるようにする */
+main:has(#download:not([hidden])) {
+  height: auto;
+  min-height: 100vh;
+}
+
+main:has(#download:not([hidden])) #face {
+  flex: none;
+  height: max(110px, 100vh - 500px);
+}
+
+#download {
+  width: min(100%, 680px);
+  line-height: 1.6;
+  text-align: center;
+}
+
+#download p {
+  margin: 0 0 8px;
+}
+
+#models {
+  margin: 0 0 12px;
+  padding-left: 1.4em;
+  text-align: left;
+}
+
+#models small {
+  display: block;
+}
+
+progress {
+  display: block;
+  width: 100%;
+  height: 18px;
+  margin-bottom: 12px;
+  accent-color: var(--edge);
+}
+
 #setup {
   text-align: center;
 }

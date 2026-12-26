@@ -12,7 +12,7 @@ export const DRAFT = "mtp-gemma-4-12B-it-Q8_0.gguf";
 const ARGS = ["-c", "4096", "-np", "1", "-b", "512", "-ub", "512", "--cache-ram", "0"];
 const SAMPLING = { temperature: 1, top_k: 64, top_p: 0.95, min_p: 0 };
 
-/** npm run setup で取得したものを起動する。終わったら stop を呼ぶ */
+/** アプリが取得したモデルを起動する。終わったら stop を呼ぶ */
 export async function startLlama({ model = MODEL, draft = DRAFT, port = 18990 } = {}) {
   const args = ["-m", resolve(models, model), ...ARGS, "--host", "127.0.0.1", "--port", String(port), "--offline", "--no-webui"];
   if (draft) args.push("--spec-type", "draft-mtp", "--spec-draft-model", resolve(models, draft));

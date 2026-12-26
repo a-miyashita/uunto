@@ -1,0 +1,54 @@
+[
+  {
+    "id": "gemma-4-12b-qat",
+    "kind": "brain",
+    "label": "返事を考えるモデル（Gemma 4 12B）",
+    "license": "Apache License 2.0",
+    "source": "Hugging Face（google、unsloth）",
+    "files": [
+      {
+        "url": "https://huggingface.co/google/gemma-4-12B-it-qat-q4_0-gguf/resolve/29d097773436b69ff9feafd636ab4cf873786537/gemma-4-12b-it-qat-q4_0.gguf",
+        "sha256": "93567e57a8fe10b23569b9d9ec38cd005deedf71e29477c421a4b83f418a538b",
+        "size": 6975879296
+      },
+      {
+        "url": "https://huggingface.co/unsloth/gemma-4-12B-it-qat-GGUF/resolve/980b060c40a8539ac159e0501a3e0f66a6365af3/MTP/mtp-gemma-4-12B-it-Q8_0.gguf",
+        "sha256": "f58dff98ecf17079c364b1205954ba85763a00ad076c5595040db0a828eaec1b",
+        "size": 465127936
+      }
+    ]
+  },
+  {
+    "id": "qwen3-asr-1.7b",
+    "kind": "ears",
+    "label": "声を聞き取るモデル（Qwen3-ASR 1.7B）",
+    "license": "Apache License 2.0",
+    "source": "Hugging Face（ggml-org）",
+    "files": [
+      {
+        "url": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/Qwen3-ASR-1.7B-Q8_0.gguf",
+        "sha256": "cd5f5ce9d7c9c03ff47d54d7f2726e63a39e61e3001640c5d08b6e4d3aed1e6d",
+        "size": 2165035232
+      },
+      {
+        "url": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
+        "sha256": "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883",
+        "size": 355709376
+      }
+    ]
+  },
+  {
+    "id": "voicevox-no7",
+    "kind": "voice",
+    "label": "ロボットの声（VOICEVOX:No.7）",
+    "license": "VOICEVOX 音声モデル 利用規約（右上の歯車から読めます）",
+    "source": "GitHub（VOICEVOX）",
+    "files": [
+      {
+        "url": "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/6.vvm",
+        "sha256": "975d29f225cf605b0e75a0bb66f3f952821b16bbfa49a3a9b96a7688bf21abbe",
+        "size": 59304854
+      }
+    ]
+  }
+]

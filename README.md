@@ -55,15 +55,15 @@ git config core.hooksPath .githooks
 
 ## 動かす
 
-`npm run setup` は初回だけ実行します。同梱する部品やモデルが替わったときも、もう一度実行します。
+`npm run setup` は初回だけ実行します。同梱する部品が替わったときも、もう一度実行します。
 
 ```powershell
 cd app
 npm install
-npm run setup                    # llama.cpp、音声合成の部品、CMake、モデル（約10.1GB）
+npm run setup                    # llama.cpp、音声合成の部品、CMake
 ```
 
-`app` からアプリを起動します。ほかに起動しておくものはありません。LLMと音声認識のサーバーは、アプリが起動し、アプリと一緒に終わります。
+`app` からアプリを起動します。初めて起動すると、モデル（約10GB）をダウンロードする画面が出ます。`experiments/` のスクリプトも、ここで取得したモデルを使います。ほかに起動しておくものはありません。LLMと音声認識のサーバーは、アプリが起動し、アプリと一緒に終わります。
 
 ```powershell
 npm run tauri dev

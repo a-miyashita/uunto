@@ -2,6 +2,7 @@ import { anyVoice } from "./any-voice.ts";
 import { Conductor, FIXED_TEXTS, type Spoken, type State } from "./conductor.ts";
 import { realClock } from "./count.ts";
 import { Ear, EAR_SAMPLE_RATE, type EarStatus } from "./ears.ts";
+import { Downloader } from "./downloader.ts";
 import * as engines from "./engines.ts";
 import { keyVoice } from "./key-voice.ts";
 import { type MicStatus, micVoice } from "./mic-voice.ts";
@@ -44,6 +45,7 @@ const menuOpen = $<HTMLButtonElement>("#menu-open");
 const credit = $<HTMLButtonElement>("#credit");
 const noticeList = $<HTMLElement>("#notice-list");
 
+const downloader = new Downloader(() => void prepare());
 const player = new Player();
 let conductor: Conductor<AudioBuffer> | null = null;
 /** 声で話すか、文字で話すか。文字のときは、遊びでもマイクを開かない */
@@ -171,9 +173,15 @@ function showProblems(problems: string[]) {
 async function prepare() {
   setReady(false);
   setup.hidden = true;
+  downloader.hide();
   setFace("sleeping");
   caption.textContent = "おきるところだよ……";
   try {
+    const missing = (await engines.listModels()).filter((model) => model.missing > 0);
+    if (missing.length) {
+      caption.textContent = "はじめまして!";
+      return downloader.show(missing);
+    }
     const problems = await engines.checkEngines();
     if (problems.length) return showProblems(problems);
     // 耳のモデルの読み込みに時間がかかるので、先に始めておく。使えない理由は openEar で出す

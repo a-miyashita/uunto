@@ -2,6 +2,23 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Message, ReplyEvent } from "./conductor.ts";
 
+export type Model = { id: string; label: string; license: string; source: string; missing: number };
+export type DownloadEvent =
+  | { type: "progress"; done: number; total: number; checking: boolean }
+  | { type: "done" }
+  | { type: "error"; message: string };
+
+/** 遊ぶのに要るモデル。missing は、まだないファイルの大きさ */
+export const listModels = () => invoke<Model[]>("list_models");
+/** 止める。受け取った分は残り、次は続きから始まる */
+export const cancelDownload = () => invoke<void>("cancel_download");
+
+export function downloadModels(ids: string[], onEvent: (event: DownloadEvent) => void) {
+  const channel = new Channel<DownloadEvent>();
+  channel.onmessage = onEvent;
+  return invoke<void>("download_models", { ids, channel });
+}
+
 export const checkEngines = () => invoke<string[]>("check_engines");
 export const warmUp = () => invoke<void>("warm_up");
 export const synthesize = (text: string) => invoke<ArrayBuffer>("synthesize", { text });

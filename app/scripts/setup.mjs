@@ -1,4 +1,4 @@
-// アプリに同梱する llama.cpp と音声合成の部品、ビルドに使う CMake、アプリが使うモデルを取得する。版とハッシュ値は setup.json で固定する。
+// アプリに同梱する llama.cpp と音声合成の部品、ビルドに使う CMake を取得する。モデルは、アプリが初めて起動したときに取得する。版とハッシュ値は setup.json で固定する。
 // 使い方: app で npm run setup
 import { copyFile, cp, mkdir, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -9,8 +9,7 @@ import { fetchAll } from "../../experiments/fetch-file.mjs";
 const NEEDED = /^(llama-server\.exe|llama-server-impl\.dll|llama-common\.dll|llama\.dll|mtmd\.dll|ggml(-base|-vulkan|-cpu-\w+)?\.dll|libomp\.dll|LICENSE.*)$/;
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
-const { cmake, llama, voicevox, models } = JSON.parse(await readFile(path("./setup.json"), "utf8"));
-const { identifier } = JSON.parse(await readFile(path("../src-tauri/tauri.conf.json"), "utf8"));
+const { cmake, llama, voicevox } = JSON.parse(await readFile(path("./setup.json"), "utf8"));
 
 const downloads = path("../src-tauri/downloads/");
 await mkdir(downloads, { recursive: true });
@@ -38,6 +37,3 @@ await Promise.all(
   ].map(([source, name]) => copyFile(downloaded(source), join(voice, name))),
 );
 console.log("同梱する音声合成の部品: 準備できた");
-
-// アプリがモデルを読む場所（src-tauri/src/lib.rs の models_dir）と合わせる
-await fetchAll(models, join(process.env.LOCALAPPDATA, identifier, "models"));

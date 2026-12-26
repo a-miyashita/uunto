@@ -1,15 +1,20 @@
 mod brain;
 mod config;
 mod ears;
+mod models;
 mod mouth;
 mod sidecar;
 mod speech;
 
 use brain::{Brain, BrainEvent, LlamaBrain, Message};
 use ears::{Ears, QwenEars};
+use models::{DownloadEvent, Listed, Models};
 use mouth::{CoreMouth, Mouth};
 use serde::Serialize;
-use std::sync::{Arc, Mutex};
+use std::{
+    path::PathBuf,
+    sync::{Arc, Mutex},
+};
 use tauri::{App, AppHandle, Manager, State, async_runtime::JoinHandle, ipc};
 
 struct Engines {
@@ -20,13 +25,17 @@ struct Engines {
     reply: Mutex<Option<JoinHandle<()>>>,
 }
 
+fn models_dir(app: &App) -> tauri::Result<PathBuf> {
+    Ok(app.path().app_local_data_dir()?.join("models"))
+}
+
 impl Engines {
     fn new(app: &App) -> tauri::Result<Self> {
         let paths = app.path();
         // npm run setup（app/scripts/setup.mjs）が置く場所と合わせる
         let llama = paths.resource_dir()?.join("llama");
         let voicevox = paths.resource_dir()?.join("voicevox");
-        let models_dir = paths.app_local_data_dir()?.join("models");
+        let models_dir = models_dir(app)?;
         let logs = paths.app_log_dir()?;
         Ok(Self {
             brain: Arc::new(LlamaBrain::new(&llama, &models_dir, &logs)),
@@ -135,6 +144,44 @@ async fn transcribe(
     engines.ears.transcribe(wav.clone()).await
 }
 
+struct Downloads {
+    models: Arc<Models>,
+    /// いましている取得。同時にするのは1つだけ
+    task: Mutex<Option<JoinHandle<()>>>,
+}
+
+/// 遊ぶのに要るモデルと、もうあるか
+#[tauri::command]
+fn list_models(downloads: State<'_, Downloads>) -> Vec<Listed> {
+    downloads.models.list()
+}
+
+#[tauri::command]
+fn download_models(
+    ids: Vec<String>,
+    channel: ipc::Channel<DownloadEvent>,
+    downloads: State<'_, Downloads>,
+) {
+    cancel_download(downloads.clone());
+    let models = downloads.models.clone();
+    let task = tauri::async_runtime::spawn(async move {
+        let send = |event| _ = channel.send(event);
+        send(match models.download(&ids, &send).await {
+            Ok(()) => DownloadEvent::Done,
+            Err(message) => DownloadEvent::Error { message },
+        });
+    });
+    *downloads.task.lock().unwrap() = Some(task);
+}
+
+/// 止める。受け取った分は残り、次は続きから始まる
+#[tauri::command]
+fn cancel_download(downloads: State<'_, Downloads>) {
+    if let Some(task) = downloads.task.lock().unwrap().take() {
+        task.abort();
+    }
+}
+
 #[derive(Serialize)]
 struct Notice {
     title: &'static str,
@@ -164,12 +211,21 @@ pub fn run() {
             synthesize,
             check_ears,
             transcribe,
-            notices
+            notices,
+            list_models,
+            download_models,
+            cancel_download
         ])
         .build(tauri::generate_context!())
         .expect("アプリを起動できない");
     // 窓は run の中で開くので、画面から呼ばれるより先に用意できる
     let engines = Engines::new(&app).expect("データの置き場所が分からない");
     app.manage(engines);
+    app.manage(Downloads {
+        models: Arc::new(Models::new(
+            models_dir(&app).expect("データの置き場所が分からない"),
+        )),
+        task: Mutex::new(None),
+    });
     app.run(|_, _| {});
 }

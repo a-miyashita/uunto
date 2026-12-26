@@ -43,6 +43,15 @@
         <button id="retry" type="button">もう一度確かめる</button>
       </section>
 
+      <section id="download" hidden>
+        <p>はじめる前に、ロボットを動かすデータをダウンロードします。大人の人が操作してください。会話や声を外へ送ることはありません。</p>
+        <ul id="models"></ul>
+        <p id="download-status" aria-live="polite"></p>
+        <progress id="download-progress" hidden></progress>
+        <button id="download-start" type="button"></button>
+        <button id="download-cancel" type="button" hidden>やめる</button>
+      </section>
+
       <form id="form">
         <input id="text" autocomplete="off" aria-label="ロボットに話すこと" placeholder="おはなししてね" disabled />
         <button id="send" type="submit" disabled>おくる</button>
