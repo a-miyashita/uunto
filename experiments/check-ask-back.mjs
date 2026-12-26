@@ -1,42 +1,30 @@
 // 聞き返すべき言葉（言葉になっていない音）だけを聞き返し、続けては聞き返さないかを数える。
-// 使い方: node experiments/check-ask-back.mjs [--prompt prompts/robot.md] [--rounds 2] [--model gemma4:12b]
-//         [--ollama http://127.0.0.1:11434]
+// 使い方: node experiments/check-ask-back.mjs [--prompt prompts/robot.md] [--rounds 2] [--gguf ファイル] [--draft ファイル]
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { chat, DRAFT, MODEL, startLlama } from "./llm.mjs";
 
 const { values: opt } = parseArgs({
   options: {
     prompt: { type: "string" },
     rounds: { type: "string", default: "2" },
-    model: { type: "string", default: "gemma4:12b" },
-    ollama: { type: "string", default: "http://127.0.0.1:11434" },
+    gguf: { type: "string", default: MODEL },
+    draft: { type: "string", default: DRAFT },
   },
 });
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const system = opt.prompt ? await readFile(opt.prompt, "utf8") : await read("../prompts/robot.md");
-const tools = JSON.parse(await read("../prompts/tools.json"));
 // 聞き返した次の発言にだけ足す指示。LLMだけでは、続けて聞き返すのを止められないため
 const afterAskBack = await read("../prompts/after-ask-back.md");
 const kinds = JSON.parse(await read("./heard-kinds.json"));
 const LABELS = { ask: "言葉になっていない", odd: "話がおかしい", broken: "文になっていない", sound: "音の遊び" };
 const asked = (text) => /って(言|い)った[?？]/.test(text);
 
+const server = await startLlama({ model: opt.gguf, draft: opt.draft });
+
 async function reply(messages) {
-  const res = await fetch(`${opt.ollama}/api/chat`, {
-    method: "POST",
-    body: JSON.stringify({
-      model: opt.model,
-      think: false,
-      stream: false,
-      keep_alive: "30m",
-      tools,
-      options: { num_ctx: 4096, num_predict: 120 },
-      messages: [{ role: "system", content: system }, ...messages],
-    }),
-  });
-  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
-  const { message } = await res.json();
-  return message.content.trim() + (message.tool_calls ?? []).map((c) => ` [${c.function.name}]`).join("");
+  const { text, plays } = await chat({ url: server.url, messages: [{ role: "system", content: system }, ...messages] });
+  return text + plays.map((p) => ` [${p.name}]`).join("");
 }
 
 const user = (content) => ({ role: "user", content });
@@ -62,3 +50,4 @@ for (let i = 0; i < kinds.ask.length * Number(opt.rounds); i++) {
 }
 summary.push(`聞き返した次に、また聞き返した: ${again}/${kinds.ask.length * Number(opt.rounds)} 回（0がよい）`);
 console.log(`\n${summary.join("\n")}`);
+server.stop();

@@ -162,7 +162,7 @@ impl Ears for QwenEars {
             self.language(&server, &wav),
             self.japanese(&server, wav.clone())
         )
-        .map_err(|e| format!("声を聞き取れませんでした: {e}"))?;
+        .map_err(|e| format!("声を聞き取れませんでした: {}", e.without_url()))?;
         Ok(keep_words(&language, &text))
     }
 }

@@ -5,7 +5,7 @@ mod mouth;
 mod sidecar;
 mod speech;
 
-use brain::{Brain, BrainEvent, Message, OllamaBrain};
+use brain::{Brain, BrainEvent, LlamaBrain, Message};
 use ears::{Ears, QwenEars};
 use mouth::{Mouth, VoicevoxMouth};
 use serde::Serialize;
@@ -28,7 +28,7 @@ impl Engines {
         let models_dir = paths.app_local_data_dir()?.join("models");
         let logs = paths.app_log_dir()?;
         Ok(Self {
-            brain: Arc::new(OllamaBrain::new()),
+            brain: Arc::new(LlamaBrain::new(&llama, &models_dir, &logs)),
             mouth: Arc::new(VoicevoxMouth::new()),
             ears: Arc::new(QwenEars::new(&llama, &models_dir, &logs)),
             reply: Mutex::new(None),
@@ -61,11 +61,11 @@ impl From<BrainEvent> for ReplyEvent {
     }
 }
 
-/// 足りないものを、どうすればよいかの文で返す。空なら使える
+/// 頭と口が使えるようになるまで待つ。使えない理由を返す。空なら使える
 #[tauri::command]
 async fn check_engines(engines: State<'_, Engines>) -> Result<Vec<String>, String> {
-    let problems = [engines.brain.check().await, engines.mouth.check().await];
-    Ok(problems.into_iter().flatten().collect())
+    let (brain, mouth) = futures_util::join!(engines.brain.check(), engines.mouth.check());
+    Ok([brain, mouth].into_iter().flatten().collect())
 }
 
 /// 最初の返事と声が遅れないように、先に読み込む

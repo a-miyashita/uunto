@@ -7,11 +7,11 @@ use std::sync::LazyLock;
 
 /// 文の中に文字で書かれてしまった遊びの指定。次の2つの形を読む
 /// - {"name": "count_together", "arguments": {"from": 10, "to": 1}}
-/// - count_together(from=10, to=1)
+/// - count_together(from=10, to=1)。前に call: が付くこともある
 static WRITTEN_PLAY: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(concat!(
         r#"\{\s*"name"\s*:\s*"(?<json_name>\w+)"\s*(?:,\s*"(?:arguments|parameters)"\s*:\s*(?<json_args>\{[^{}]*\})\s*)?\}"#,
-        r"|(?<name>[A-Za-z]+(?:_[A-Za-z]+)+)\s*(?<args>[(（][^)）]*[)）]|\{[^}]*\})?",
+        r"|(?:call\s*:\s*)?(?<name>[A-Za-z]+(?:_[A-Za-z]+)+)\s*(?<args>[(（][^)）]*[)）]|\{[^}]*\})?",
     ))
     .unwrap()
 });
@@ -136,6 +136,18 @@ mod tests {
             events(&["count_together{\"from\": 3, \"to\": \"5\"}"]),
             [play(json!({ "from": 3, "to": 5 }))]
         );
+        for call in [
+            "call:count_together{from:1,to:8}",
+            "call:count_together(from=1, to=8)",
+        ] {
+            assert_eq!(
+                events(&["数えよう。", call]),
+                [
+                    BrainEvent::Sentence("数えよう。".into()),
+                    play(json!({ "from": 1, "to": 8 }))
+                ]
+            );
+        }
         assert_eq!(events(&["count_together"]), [play(json!({}))]);
         assert_eq!(
             events(&["count_together(10, 1)"]),

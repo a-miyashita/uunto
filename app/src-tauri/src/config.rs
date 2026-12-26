@@ -1,13 +1,32 @@
 //! 替えることのある値は、ここにまとめる。
 
-pub const OLLAMA_URL: &str = "http://127.0.0.1:11434";
-pub const MODEL: &str = "gemma4:12b";
-pub const NUM_CTX: u32 = 4096;
+/// LLMのモデル。取得する版は app/scripts/setup.json で決める
+pub const BRAIN_MODEL: &str = "gemma-4-12b-it-qat-q4_0.gguf";
+/// 返事を速く作るための、補助のモデル（MTP）
+pub const BRAIN_DRAFT: &str = "mtp-gemma-4-12B-it-Q8_0.gguf";
+/// 検証用の experiments/llm.mjs と合わせる
+pub const BRAIN_ARGS: &[&str] = &[
+    "--spec-type",
+    "draft-mtp",
+    "-c",
+    "4096",
+    "-np",
+    "1",
+    // 小さくすると、使うGPUメモリが減る
+    "-b",
+    "512",
+    "-ub",
+    "512",
+    "--cache-ram",
+    "0",
+];
+/// Ollama が gemma4 に使っていた値。書かないと、llama.cpp が決めた別の値になる
+pub const TEMPERATURE: f64 = 1.0;
+pub const TOP_K: u32 = 64;
+pub const TOP_P: f64 = 0.95;
+pub const MIN_P: f64 = 0.0;
 /// 返事の長さの上限。同じ言葉を繰り返し続けたときに止める。ふだんの返事は1〜2文で、届かない
 pub const MAX_TOKENS: u32 = 120;
-/// モデルをGPUに残しておく時間。外れると、次の返事が読み込みで数十秒待つ。
-/// アプリが開いている間は、画面側（main.ts の KEEP_WARM_MS）がこれより短い間隔で延ばす
-pub const KEEP_ALIVE: &str = "30m";
 
 pub const VOICEVOX_URL: &str = "http://127.0.0.1:50021";
 /// No.7（ノーマル）

@@ -41,7 +41,7 @@
 
 開発と検証は、GPUを積んだ Windows マシンで行います。
 
-必要なもの: Git、Node.js 24以上、Rust、Visual Studio の「C++ によるデスクトップ開発」、Ollama、VOICEVOX。
+必要なもの: Git、Node.js 24以上、Rust、Visual Studio の「C++ によるデスクトップ開発」、VOICEVOX。
 
 ```powershell
 git clone https://github.com/a-miyashita/uunto
@@ -53,16 +53,15 @@ git config core.hooksPath .githooks
 
 ## 動かす
 
-Ollama と、CPU モードの VOICEVOX を起動しておきます。モデルは初回だけ取得します。
+CPU モードの VOICEVOX を起動しておきます。`npm run setup` は初回だけ実行します。
 
 ```powershell
-ollama pull gemma4:12b
 cd app
 npm install
-npm run setup                    # 音声認識のサーバーとモデル（約2.6GB）
+npm run setup                    # llama.cpp と、LLMと音声認識のモデル（約10.0GB）
 ```
 
-`app` からアプリを起動します。音声認識のサーバーは、アプリが起動し、アプリと一緒に終わります。
+`app` からアプリを起動します。LLMと音声認識のサーバーは、アプリが起動し、アプリと一緒に終わります。
 
 ```powershell
 npm run tauri dev

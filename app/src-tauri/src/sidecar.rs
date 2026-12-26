@@ -92,11 +92,14 @@ impl Sidecar {
     pub async fn start(&self) -> Result<(), String> {
         let mut running = self.running.lock().await;
         if let Some(server) = running.as_mut() {
-            if !server.exited() {
+            // 落ちた直後は、GPUメモリを片付け終わるまで、まだ動いているように見える
+            if !server.exited() && self.healthy(&server.endpoint).await {
                 return Ok(());
             }
             let soon = server.started.elapsed() < TOO_SOON;
-            *running = None;
+            let old = running.take();
+            // 次を起動する前に、GPUメモリが空くのを待つ
+            let _ = tokio::task::spawn_blocking(move || drop(old)).await;
             if soon {
                 // 次に呼ばれたら、また起動してみる
                 return Err(format!("{}が止まってしまいました", self.name));
@@ -130,6 +133,11 @@ impl Sidecar {
             .ok_or_else(|| format!("{}が動いていません", self.name))
     }
 
+    async fn healthy(&self, server: &Endpoint) -> bool {
+        let request = self.http.get(format!("{}/health", server.url));
+        matches!(request.send().await.map(|r| r.status()), Ok(StatusCode::OK))
+    }
+
     async fn launch(&self) -> Result<Running, Failure> {
         let port = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?
             .local_addr()?
@@ -160,15 +168,14 @@ impl Sidecar {
         };
         end_with_app(&server.child)?;
 
-        let health = format!("{}/health", server.endpoint.url);
         while server.started.elapsed() < LOADING_LIMIT {
             // モデルを読み込んでいる間は、つながらないか、503 を返す
-            let status = self.http.get(&health).send().await.map(|r| r.status());
+            let healthy = self.healthy(&server.endpoint).await;
             // 同じポートの別のサーバーと間違えないように、返事の後に確かめる
             if server.exited() {
                 return Err(Failure::Exited);
             }
-            if matches!(status, Ok(StatusCode::OK)) {
+            if healthy {
                 return Ok(server);
             }
             tokio::time::sleep(Duration::from_millis(200)).await;
