@@ -8,7 +8,10 @@ use async_trait::async_trait;
 use base64::{Engine, prelude::BASE64_STANDARD};
 use serde::Deserialize;
 use serde_json::json;
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[async_trait]
 pub trait Ears: Send + Sync {
@@ -63,9 +66,7 @@ fn silence() -> Vec<u8> {
 }
 
 impl QwenEars {
-    pub fn new(llama: &Path, models: &Path, logs: &Path) -> Self {
-        let model = models.join(config::EARS_MODEL);
-        let mmproj = models.join(config::EARS_MMPROJ);
+    pub fn new(llama: &Path, [model, mmproj]: [PathBuf; 2], logs: &Path) -> Self {
         let path = |path: &Path| path.to_string_lossy().into_owned();
         let mut args = vec!["-m".into(), path(&model), "--mmproj".into(), path(&mmproj)];
         args.extend(config::EARS_ARGS.iter().map(|&arg| arg.into()));

@@ -5,12 +5,13 @@ use reqwest::{StatusCode, header};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
+    collections::HashMap,
     fs::{self, File, OpenOptions},
     io::{self, Read, Write},
     os::windows::{ffi::OsStrExt, fs::FileExt, fs::OpenOptionsExt},
     path::{Path, PathBuf},
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering::Relaxed},
     },
     time::Duration,
@@ -27,12 +28,30 @@ const TRIES: u32 = 6;
 /// 取得した後も、これだけは空けておく
 const SPARE: u64 = 500 << 20;
 
+#[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Brain,
+    Ears,
+    Voice,
+}
+
+/// 種類ごとの、選んだモデルの id。書いていない種類は、一覧の最初のものを使う
+type Settings = HashMap<Kind, String>;
+
 #[derive(Deserialize)]
 pub struct Model {
-    pub id: String,
+    id: String,
+    kind: Kind,
+    /// 声だけにある。画面に出すクレジットと、その声の規約の場所
+    credit: Option<String>,
+    terms: Option<String>,
+    /// 声だけにある話者番号
+    pub speaker: Option<u32>,
     label: String,
     license: String,
     source: String,
+    /// 頭は本体と補助、耳は本体と音の読み取り、声は1つ
     files: Vec<ModelFile>,
 }
 
@@ -68,6 +87,10 @@ impl ModelFile {
 #[derive(Serialize)]
 pub struct Listed {
     id: String,
+    kind: Kind,
+    selected: bool,
+    credit: Option<String>,
+    terms: Option<String>,
     label: String,
     license: String,
     source: String,
@@ -95,12 +118,19 @@ type OnEvent<'a> = dyn Fn(DownloadEvent) + Send + Sync + 'a;
 pub struct Models {
     dir: PathBuf,
     catalog: Vec<Model>,
+    settings: Mutex<Settings>,
+    settings_file: PathBuf,
     http: reqwest::Client,
     piece: u64,
 }
 
 impl Models {
-    pub fn new(dir: PathBuf) -> Self {
+    pub fn new(dir: PathBuf, settings_file: PathBuf) -> Self {
+        // 読めなければ、選んでいないものとして扱う
+        let settings = fs::read(&settings_file)
+            .ok()
+            .and_then(|json| serde_json::from_slice(&json).ok())
+            .unwrap_or_default();
         let http = reqwest::Client::builder()
             .https_only(true)
             .connect_timeout(Duration::from_secs(15))
@@ -110,6 +140,8 @@ impl Models {
         Self {
             dir,
             catalog: serde_json::from_str(CATALOG).expect("models.json が正しくない"),
+            settings: Mutex::new(settings),
+            settings_file,
             http,
             piece: PIECE,
         }
@@ -118,6 +150,10 @@ impl Models {
     pub fn list(&self) -> Vec<Listed> {
         let listed = |m: &Model| Listed {
             id: m.id.clone(),
+            kind: m.kind,
+            selected: self.is_selected(m),
+            credit: m.credit.clone(),
+            terms: m.terms.clone(),
             label: m.label.clone(),
             license: m.license.clone(),
             source: m.source.clone(),
@@ -129,6 +165,94 @@ impl Models {
                 .sum(),
         };
         self.catalog.iter().map(listed).collect()
+    }
+
+    /// いま使うモデル
+    pub fn selected(&self, kind: Kind) -> &Model {
+        let settings = self.settings.lock().unwrap();
+        let mut models = self.catalog.iter().filter(|m| m.kind == kind);
+        let first = models.clone().next().expect("一覧に、どの種類もある");
+        // 一覧から消えたモデルを選んでいたら、最初のものに戻す
+        models
+            .find(|m| settings.get(&kind) == Some(&m.id))
+            .unwrap_or(first)
+    }
+
+    fn is_selected(&self, model: &Model) -> bool {
+        self.selected(model.kind).id == model.id
+    }
+
+    pub fn paths(&self, model: &Model) -> Vec<PathBuf> {
+        model
+            .files
+            .iter()
+            .map(|f| self.dir.join(f.name()))
+            .collect()
+    }
+
+    fn find(&self, id: &str) -> Result<&Model, String> {
+        let found = self.catalog.iter().find(|m| m.id == id);
+        found.ok_or_else(|| "一覧にないモデルです".into())
+    }
+
+    /// 使うモデルを替えて、次に起動したときのために残す
+    pub fn select(&self, id: &str) -> Result<Kind, String> {
+        let model = self.find(id)?;
+        let mut settings = self.settings.lock().unwrap();
+        let mut new = settings.clone();
+        new.insert(model.kind, model.id.clone());
+        let save = || -> io::Result<()> {
+            if let Some(dir) = self.settings_file.parent() {
+                fs::create_dir_all(dir)?;
+            }
+            let temp = self.settings_file.with_extension("tmp");
+            fs::write(&temp, serde_json::to_vec_pretty(&new)?)?;
+            fs::rename(temp, &self.settings_file)
+        };
+        save().map_err(|e| format!("設定を保存できませんでした: {e}"))?;
+        *settings = new;
+        Ok(model.kind)
+    }
+
+    /// 選んでいるモデルが使わないファイル。取得の途中のものも含む
+    fn unused(&self) -> Vec<PathBuf> {
+        let (used, rest): (Vec<_>, Vec<_>) = self.catalog.iter().partition(|m| self.is_selected(m));
+        let used: Vec<&str> = used
+            .iter()
+            .flat_map(|m| &m.files)
+            .map(|f| f.name())
+            .collect();
+        let mut paths: Vec<PathBuf> = rest
+            .iter()
+            .flat_map(|m| &m.files)
+            .filter(|f| !used.contains(&f.name()))
+            .flat_map(|f| {
+                [
+                    self.dir.join(f.name()),
+                    f.part(&self.dir),
+                    f.progress(&self.dir),
+                ]
+            })
+            .filter(|path| path.exists())
+            .collect();
+        // 2つの声が、同じファイルを使うことがある
+        paths.sort();
+        paths.dedup();
+        paths
+    }
+
+    /// 消すと空く大きさ
+    pub fn unused_size(&self) -> u64 {
+        let size = |path: &PathBuf| fs::metadata(path).map_or(0, |m| m.len());
+        self.unused().iter().map(size).sum()
+    }
+
+    pub fn delete_unused(&self) -> Result<(), String> {
+        for path in self.unused() {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            fs::remove_file(&path).map_err(|e| format!("{name} を消せませんでした: {e}"))?;
+        }
+        Ok(())
     }
 
     /// まだないファイルを取得する。Future を捨てると止まり、次は続きから始まる
@@ -385,8 +509,6 @@ fn free_space(dir: &Path) -> io::Result<u64> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::config;
-    use std::sync::Mutex;
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::TcpListener,
@@ -438,9 +560,15 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("uunto-{test}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         Models {
+            settings: Mutex::default(),
+            settings_file: dir.join("settings.json"),
             dir,
             catalog: vec![Model {
                 id: "m".into(),
+                kind: Kind::Voice,
+                credit: None,
+                terms: None,
+                speaker: None,
                 label: String::new(),
                 license: String::new(),
                 source: String::new(),
@@ -514,23 +642,67 @@ mod tests {
         fs::remove_dir_all(&models.dir).unwrap();
     }
 
+    fn catalog(test: &str) -> Models {
+        let dir = std::env::temp_dir().join(format!("uunto-{test}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        Models::new(dir.clone(), dir.join("settings.json"))
+    }
+
     #[test]
-    fn catalog_has_every_file_the_app_uses() {
-        let models = Models::new(PathBuf::new());
-        let files: Vec<&ModelFile> = models.catalog.iter().flat_map(|m| &m.files).collect();
-        for name in [
-            config::BRAIN_MODEL,
-            config::BRAIN_DRAFT,
-            config::EARS_MODEL,
-            config::EARS_MMPROJ,
-            config::VOICE_MODEL,
-        ] {
-            assert!(files.iter().any(|f| f.name() == name), "{name}");
+    fn catalog_has_what_each_kind_needs() {
+        let models = catalog("catalog");
+        for model in &models.catalog {
+            let files = match model.kind {
+                Kind::Brain | Kind::Ears => 2,
+                Kind::Voice => 1,
+            };
+            assert_eq!(model.files.len(), files, "{}", model.id);
+            let voice = model.kind == Kind::Voice;
+            assert_eq!(model.speaker.is_some(), voice, "{}", model.id);
+            assert_eq!(model.credit.is_some(), voice, "{}", model.id);
+            assert_eq!(model.terms.is_some(), voice, "{}", model.id);
+            for file in &model.files {
+                assert!(file.url.starts_with("https://"));
+                assert_eq!(file.sha256.len(), 64);
+            }
         }
-        for file in files {
-            assert!(file.url.starts_with("https://"));
-            assert_eq!(file.sha256.len(), 64);
+        fs::remove_dir_all(&models.dir).unwrap();
+    }
+
+    #[test]
+    fn remembers_the_selected_model() {
+        let models = catalog("select");
+        let voice = |models: &Models| models.selected(Kind::Voice).id.clone();
+        assert_eq!(voice(&models), "voicevox-no7");
+        assert_eq!(models.select("voicevox-zundamon"), Ok(Kind::Voice));
+        assert!(models.select("no-such-model").is_err());
+        let reopen = || Models::new(models.dir.clone(), models.settings_file.clone());
+        assert_eq!(voice(&reopen()), "voicevox-zundamon");
+        // 一覧から消えたモデルや、壊れたファイルなら、最初のものに戻る
+        for broken in [r#"{"voice":"gone"}"#, "{"] {
+            fs::write(&models.settings_file, broken).unwrap();
+            assert_eq!(voice(&reopen()), "voicevox-no7");
         }
+        fs::remove_dir_all(&models.dir).unwrap();
+    }
+
+    #[test]
+    fn deletes_only_files_the_selected_models_do_not_use() {
+        let models = catalog("delete");
+        let half = "ecd35374d4182cd8.part";
+        for name in ["6.vvm", "0.vvm", half, "other.txt"] {
+            fs::write(models.dir.join(name), "12345").unwrap();
+        }
+        // 読み聞かせは、選んでいる声と同じ 6.vvm を使うので残る
+        assert_eq!(models.unused_size(), 10);
+        models.delete_unused().unwrap();
+        let left = |name| models.dir.join(name).exists();
+        assert!(left("6.vvm") && left("other.txt"));
+        assert!(!left("0.vvm") && !left(half));
+        models.select("voicevox-zundamon").unwrap();
+        assert_eq!(models.unused_size(), 5);
+        fs::remove_dir_all(&models.dir).unwrap();
     }
 
     #[test]

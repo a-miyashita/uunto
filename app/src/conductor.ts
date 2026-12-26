@@ -74,6 +74,18 @@ export class Conductor<Clip> {
     this.deps.stop();
   }
 
+  /** 話すのも遊びもやめて、黙る。会話の履歴は残す */
+  quit() {
+    this.turn++;
+    this.abandon();
+    this.deps.stop();
+    this.deps.cancelReply().catch(() => {});
+    if (!this.play) return;
+    this.play.abort();
+    this.play = null;
+    this.deps.onPlay(false);
+  }
+
   /** 発言を受け取る。話している途中なら、やめて新しい発言に答える */
   async hear(text: string): Promise<void> {
     const { deps } = this;

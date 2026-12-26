@@ -1,6 +1,5 @@
 //! 口（音声合成）の窓口と、VOICEVOX CORE での実装。
 
-use crate::config;
 use async_trait::async_trait;
 use std::{
     path::{Path, PathBuf},
@@ -26,6 +25,8 @@ type Core = Synthesizer<OpenJtalk>;
 /// アプリの中で合成する。計算に時間がかかるので、専用のスレッドで動かす
 pub struct CoreMouth {
     files: Files,
+    /// 話者番号。どの声の、どの話し方かを決める
+    speaker: u32,
     /// 読み込みは、初めて使うときの一度だけ。失敗は残さず、次に使うときにやり直す
     core: OnceCell<Arc<Core>>,
 }
@@ -62,13 +63,14 @@ impl Files {
 }
 
 impl CoreMouth {
-    pub fn new(voicevox: &Path, models: &Path) -> Self {
+    pub fn new(voicevox: &Path, voice: PathBuf, speaker: u32) -> Self {
         Self {
             files: Files {
                 onnxruntime: voicevox.join(Onnxruntime::LIB_RECOMMENDED_UNVERSIONED_FILENAME),
                 dictionary: voicevox.join("dict"),
-                voice: models.join(config::VOICE_MODEL),
+                voice,
             },
+            speaker,
             core: OnceCell::new(),
         }
     }
@@ -102,9 +104,9 @@ impl Mouth for CoreMouth {
 
     async fn synthesize(&self, text: &str) -> Result<Vec<u8>, String> {
         let core = self.core().await?;
-        let text = text.to_owned();
+        let (text, style) = (text.to_owned(), StyleId::new(self.speaker));
         run(move || {
-            core.tts(&text, StyleId::new(config::SPEAKER))
+            core.tts(&text, style)
                 .perform()
                 .map_err(|e| format!("声を作れませんでした: {e}"))
         })
@@ -118,7 +120,7 @@ mod tests {
 
     #[tokio::test]
     async fn names_the_missing_file() {
-        let mouth = CoreMouth::new(Path::new("no-such-dir"), Path::new("no-such-dir"));
+        let mouth = CoreMouth::new(Path::new("no-such-dir"), "no-such-file".into(), 0);
         let problem = mouth.check().await.unwrap();
         assert!(
             problem.contains(Onnxruntime::LIB_RECOMMENDED_UNVERSIONED_FILENAME),

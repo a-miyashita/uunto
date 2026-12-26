@@ -1,9 +1,5 @@
-//! 替えることのある値は、ここにまとめる。
+//! 替えることのある値は、ここにまとめる。モデルと声の一覧は models.json にある。
 
-/// LLMのモデル。取得する版は app/src-tauri/models.json で決める
-pub const BRAIN_MODEL: &str = "gemma-4-12b-it-qat-q4_0.gguf";
-/// 返事を速く作るための、補助のモデル（MTP）
-pub const BRAIN_DRAFT: &str = "mtp-gemma-4-12B-it-Q8_0.gguf";
 /// 検証用の experiments/llm.mjs と合わせる
 pub const BRAIN_ARGS: &[&str] = &[
     "--spec-type",
@@ -28,10 +24,6 @@ pub const MIN_P: f64 = 0.0;
 /// 返事の長さの上限。同じ言葉を繰り返し続けたときに止める。ふだんの返事は1〜2文で、届かない
 pub const MAX_TOKENS: u32 = 120;
 
-/// 声のモデル。取得する版は app/src-tauri/models.json で決める
-pub const VOICE_MODEL: &str = "6.vvm";
-/// No.7（ノーマル）
-pub const SPEAKER: u32 = 29;
 /// 画面に出す規約。題名と、npm run setup が置くファイル
 pub const NOTICES: &[(&str, &str)] = &[
     ("VOICEVOX 音声モデルの利用規約", "voice-models.txt"),
@@ -40,9 +32,6 @@ pub const NOTICES: &[(&str, &str)] = &[
     ("Open JTalk の辞書のライセンス", "dictionary.txt"),
 ];
 
-/// 音声認識のモデル。取得する版は app/src-tauri/models.json で決める
-pub const EARS_MODEL: &str = "Qwen3-ASR-1.7B-Q8_0.gguf";
-pub const EARS_MMPROJ: &str = "mmproj-Qwen3-ASR-1.7B-Q8_0.gguf";
 /// 聞くのは1つずつで、長くても10秒。使うGPUメモリを減らす
 pub const EARS_ARGS: &[&str] = &[
     "-np",

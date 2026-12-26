@@ -44,12 +44,13 @@
       </section>
 
       <section id="download" hidden>
-        <p>はじめる前に、ロボットを動かすデータをダウンロードします。大人の人が操作してください。会話や声を外へ送ることはありません。</p>
+        <p id="download-about"></p>
         <ul id="models"></ul>
         <p id="download-status" aria-live="polite"></p>
         <progress id="download-progress" hidden></progress>
         <button id="download-start" type="button"></button>
         <button id="download-cancel" type="button" hidden>やめる</button>
+        <button id="download-back" type="button" hidden>もどる</button>
       </section>
 
       <form id="form">
@@ -75,15 +76,19 @@
 
       <dialog id="menu">
         <h2>メニュー</h2>
-        <button id="credit" class="item" type="button">こえについて（VOICEVOX:No.7）</button>
+        <label class="setting">ロボットのこえ<select id="voice-select"></select></label>
+        <label class="setting">かんがえるモデル<select id="brain-select"></select></label>
+        <button id="delete-unused" class="item" type="button"></button>
+        <button id="credit" class="item" type="button"></button>
+        <p id="menu-status" aria-live="polite"></p>
         <form method="dialog"><button>とじる</button></form>
       </dialog>
 
       <dialog id="notices">
         <h2>こえについて</h2>
         <p>
-          このロボットの声は、<strong>VOICEVOX:No.7</strong> です。
-          声を録音などで使うときは、下の規約と、No.7 の利用規約（https://voiceseven.com/#j0200）を守ってください。
+          このロボットの声は、<strong id="credit-name"></strong> です。
+          声を録音などで使うときは、下の規約と、この声の利用規約（<span id="credit-terms"></span>）を守ってください。
           声を使うことをほかの人に許すときは、その人にも守ってもらう必要があります。
         </p>
         <div id="notice-list"></div>

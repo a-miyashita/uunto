@@ -4,7 +4,10 @@ use crate::{config, sidecar::Sidecar, speech::SentenceSplitter};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::{path::Path, time::Duration};
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -183,9 +186,7 @@ fn just_asked_back(history: &[Message]) -> bool {
 }
 
 impl LlamaBrain {
-    pub fn new(llama: &Path, models: &Path, logs: &Path) -> Self {
-        let model = models.join(config::BRAIN_MODEL);
-        let draft = models.join(config::BRAIN_DRAFT);
+    pub fn new(llama: &Path, [model, draft]: [PathBuf; 2], logs: &Path) -> Self {
         let path = |path: &Path| path.to_string_lossy().into_owned();
         let mut args = vec!["-m".into(), path(&model)];
         args.extend(["--spec-draft-model".into(), path(&draft)]);

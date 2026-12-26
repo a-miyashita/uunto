@@ -2,13 +2,13 @@
 // llama.cpp のサーバーは、アプリと同じ引数で起動する（app/src-tauri/src/config.rs と合わせる）
 import { spawn } from "node:child_process";
 import { readFile } from "node:fs/promises";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const models = join(process.env.LOCALAPPDATA ?? "", "io.github.uunto.app", "models");
-export const MODEL = "gemma-4-12b-it-qat-q4_0.gguf";
-export const DRAFT = "mtp-gemma-4-12B-it-Q8_0.gguf";
+const catalog = JSON.parse(await readFile(path("../app/src-tauri/models.json"), "utf8"));
+export const [MODEL, DRAFT] = catalog.find((m) => m.kind === "brain").files.map((f) => basename(f.url));
 const ARGS = ["-c", "4096", "-np", "1", "-b", "512", "-ub", "512", "--cache-ram", "0"];
 const SAMPLING = { temperature: 1, top_k: 64, top_p: 0.95, min_p: 0 };
 

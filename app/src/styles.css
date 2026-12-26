@@ -236,6 +236,23 @@ input {
   stroke-width: 4.4;
 }
 
+.setting {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+select {
+  width: 100%;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 18px;
+  color: inherit;
+  background: #fff;
+  border: 3px solid var(--edge);
+  border-radius: 16px;
+}
+
 .item {
   display: block;
   width: 100%;
@@ -282,12 +299,12 @@ pre {
   cursor: pointer;
 }
 
-:is(input, button):disabled {
+:is(input, button, select):disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-:is(input, button):focus-visible {
+:is(input, button, select):focus-visible {
   outline: 4px solid #ffb84d;
   outline-offset: 2px;
 }

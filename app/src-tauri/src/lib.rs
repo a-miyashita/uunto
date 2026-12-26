@@ -8,41 +8,76 @@ mod speech;
 
 use brain::{Brain, BrainEvent, LlamaBrain, Message};
 use ears::{Ears, QwenEars};
-use models::{DownloadEvent, Listed, Models};
+use models::{DownloadEvent, Kind, Listed, Models};
 use mouth::{CoreMouth, Mouth};
 use serde::Serialize;
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, RwLock},
 };
 use tauri::{App, AppHandle, Manager, State, async_runtime::JoinHandle, ipc};
 
 struct Engines {
-    brain: Arc<dyn Brain>,
-    mouth: Arc<dyn Mouth>,
+    /// 頭と口は、設定で替わる
+    brain: RwLock<Arc<dyn Brain>>,
+    mouth: RwLock<Arc<dyn Mouth>>,
     ears: Arc<dyn Ears>,
     /// いま作っている返事。同時に作るのは1つだけ
     reply: Mutex<Option<JoinHandle<()>>>,
+    places: Places,
 }
 
-fn models_dir(app: &App) -> tauri::Result<PathBuf> {
-    Ok(app.path().app_local_data_dir()?.join("models"))
+/// npm run setup（app/scripts/setup.mjs）が部品を置く場所と、記録の置き場所
+struct Places {
+    llama: PathBuf,
+    voicevox: PathBuf,
+    logs: PathBuf,
+}
+
+impl Places {
+    fn brain(&self, models: &Models) -> Arc<dyn Brain> {
+        let files = models.paths(models.selected(Kind::Brain));
+        let files = files.try_into().expect("頭のファイルは2つ");
+        Arc::new(LlamaBrain::new(&self.llama, files, &self.logs))
+    }
+
+    fn mouth(&self, models: &Models) -> Arc<dyn Mouth> {
+        let voice = models.selected(Kind::Voice);
+        let [file] = models.paths(voice).try_into().expect("声のファイルは1つ");
+        let speaker = voice.speaker.expect("声には話者番号がある");
+        Arc::new(CoreMouth::new(&self.voicevox, file, speaker))
+    }
+
+    fn ears(&self, models: &Models) -> Arc<dyn Ears> {
+        let files = models.paths(models.selected(Kind::Ears));
+        let files = files.try_into().expect("耳のファイルは2つ");
+        Arc::new(QwenEars::new(&self.llama, files, &self.logs))
+    }
 }
 
 impl Engines {
-    fn new(app: &App) -> tauri::Result<Self> {
+    fn new(app: &App, models: &Models) -> tauri::Result<Self> {
         let paths = app.path();
-        // npm run setup（app/scripts/setup.mjs）が置く場所と合わせる
-        let llama = paths.resource_dir()?.join("llama");
-        let voicevox = paths.resource_dir()?.join("voicevox");
-        let models_dir = models_dir(app)?;
-        let logs = paths.app_log_dir()?;
+        let places = Places {
+            llama: paths.resource_dir()?.join("llama"),
+            voicevox: paths.resource_dir()?.join("voicevox"),
+            logs: paths.app_log_dir()?,
+        };
         Ok(Self {
-            brain: Arc::new(LlamaBrain::new(&llama, &models_dir, &logs)),
-            mouth: Arc::new(CoreMouth::new(&voicevox, &models_dir)),
-            ears: Arc::new(QwenEars::new(&llama, &models_dir, &logs)),
+            brain: RwLock::new(places.brain(models)),
+            mouth: RwLock::new(places.mouth(models)),
+            ears: places.ears(models),
             reply: Mutex::new(None),
+            places,
         })
+    }
+
+    fn brain(&self) -> Arc<dyn Brain> {
+        self.brain.read().unwrap().clone()
+    }
+
+    fn mouth(&self) -> Arc<dyn Mouth> {
+        self.mouth.read().unwrap().clone()
     }
 }
 
@@ -74,15 +109,17 @@ impl From<BrainEvent> for ReplyEvent {
 /// 頭と口が使えるようになるまで待つ。使えない理由を返す。空なら使える
 #[tauri::command]
 async fn check_engines(engines: State<'_, Engines>) -> Result<Vec<String>, String> {
-    let (brain, mouth) = futures_util::join!(engines.brain.check(), engines.mouth.check());
+    let (brain, mouth) = (engines.brain(), engines.mouth());
+    let (brain, mouth) = futures_util::join!(brain.check(), mouth.check());
     Ok([brain, mouth].into_iter().flatten().collect())
 }
 
 /// 最初の返事と声が遅れないように、先に読み込む
 #[tauri::command]
 async fn warm_up(engines: State<'_, Engines>) -> Result<(), String> {
-    engines.mouth.warm_up().await?;
-    engines.brain.warm_up().await
+    let (brain, mouth) = (engines.brain(), engines.mouth());
+    mouth.warm_up().await?;
+    brain.warm_up().await
 }
 
 /// 返事を作り始める。前の返事が残っていれば止める
@@ -92,7 +129,7 @@ fn start_reply(
     channel: ipc::Channel<ReplyEvent>,
     engines: State<'_, Engines>,
 ) {
-    let brain = engines.brain.clone();
+    let brain = engines.brain();
     let task = tauri::async_runtime::spawn(async move {
         // 画面が閉じていれば送れないが、することはない
         let send = |event: ReplyEvent| drop(channel.send(event));
@@ -116,11 +153,8 @@ fn cancel_reply(engines: State<'_, Engines>) {
 
 #[tauri::command]
 async fn synthesize(text: String, engines: State<'_, Engines>) -> Result<ipc::Response, String> {
-    engines
-        .mouth
-        .synthesize(&text)
-        .await
-        .map(ipc::Response::new)
+    let mouth = engines.mouth();
+    mouth.synthesize(&text).await.map(ipc::Response::new)
 }
 
 /// 声の聞き取りを確かめ、準備する。使えなければ理由を返す。使えなくても、文字では話せる
@@ -150,10 +184,47 @@ struct Downloads {
     task: Mutex<Option<JoinHandle<()>>>,
 }
 
-/// 遊ぶのに要るモデルと、もうあるか
+/// 選べるモデルと、もうあるか
 #[tauri::command]
 fn list_models(downloads: State<'_, Downloads>) -> Vec<Listed> {
     downloads.models.list()
+}
+
+/// 使うモデルを替える。読み込みは、次に使うとき。ファイルは先に取得しておく
+#[tauri::command]
+async fn select_model(
+    id: String,
+    engines: State<'_, Engines>,
+    downloads: State<'_, Downloads>,
+) -> Result<(), String> {
+    let models = &downloads.models;
+    match models.select(&id)? {
+        Kind::Brain => {
+            let reply = engines.reply.lock().unwrap().take();
+            if let Some(reply) = reply {
+                reply.abort();
+                let _ = reply.await;
+            }
+            let new = engines.places.brain(models);
+            let old = std::mem::replace(&mut *engines.brain.write().unwrap(), new);
+            // 2つはGPUメモリに載らないので、前のサーバーが終わるまで待つ
+            let _ = tauri::async_runtime::spawn_blocking(move || drop(old)).await;
+        }
+        Kind::Voice => *engines.mouth.write().unwrap() = engines.places.mouth(models),
+        Kind::Ears => {}
+    }
+    Ok(())
+}
+
+/// 使っていないモデルを消すと、空く大きさ
+#[tauri::command]
+fn unused_size(downloads: State<'_, Downloads>) -> u64 {
+    downloads.models.unused_size()
+}
+
+#[tauri::command]
+fn delete_unused(downloads: State<'_, Downloads>) -> Result<(), String> {
+    downloads.models.delete_unused()
 }
 
 #[tauri::command]
@@ -214,18 +285,28 @@ pub fn run() {
             notices,
             list_models,
             download_models,
-            cancel_download
+            cancel_download,
+            select_model,
+            unused_size,
+            delete_unused
         ])
         .build(tauri::generate_context!())
         .expect("アプリを起動できない");
     // 窓は run の中で開くので、画面から呼ばれるより先に用意できる
-    let engines = Engines::new(&app).expect("データの置き場所が分からない");
-    app.manage(engines);
+    setup(&app).expect("データの置き場所が分からない");
+    app.run(|_, _| {});
+}
+
+fn setup(app: &App) -> tauri::Result<()> {
+    let paths = app.path();
+    let models = Models::new(
+        paths.app_local_data_dir()?.join("models"),
+        paths.app_config_dir()?.join("settings.json"),
+    );
+    app.manage(Engines::new(app, &models)?);
     app.manage(Downloads {
-        models: Arc::new(Models::new(
-            models_dir(&app).expect("データの置き場所が分からない"),
-        )),
+        models: Arc::new(models),
         task: Mutex::new(None),
     });
-    app.run(|_, _| {});
+    Ok(())
 }

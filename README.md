@@ -69,7 +69,7 @@ npm run setup                    # llama.cpp、音声合成の部品、CMake
 npm run tauri dev
 ```
 
-ロボットの声は VOICEVOX:No.7 です。
+ロボットの声は VOICEVOX:No.7 です。右上の歯車から、VOICEVOX:ずんだもん、VOICEVOX:春日部つむぎ、VOICEVOX:冥鳴ひまり に替えられます。
 
 テストは、画面側が `npm test`、Rust 側が `app/src-tauri` で `cargo test` です。
 

@@ -12,14 +12,17 @@ export class Downloader {
   private start = $<HTMLButtonElement>("#download-start");
   private cancel = $<HTMLButtonElement>("#download-cancel");
   private missing: engines.Model[] = [];
+  private canGoBack = false;
   /** 始めた回ごとに増やす。やめた後に届いた知らせを使わないため */
   private attempt = 0;
 
-  private onDone: () => void;
+  private back = $<HTMLButtonElement>("#download-back");
+  private about = $("#download-about");
+  private onDone = () => {};
+  private onBack = () => {};
 
-  /** onDone は、すべてそろったときに呼ばれる */
-  constructor(onDone: () => void) {
-    this.onDone = onDone;
+  constructor() {
+    this.back.addEventListener("click", () => this.onBack());
     this.start.addEventListener("click", () => void this.download());
     this.cancel.addEventListener("click", () => {
       this.attempt++;
@@ -28,13 +31,23 @@ export class Downloader {
     });
   }
 
-  show(missing: engines.Model[]) {
+  /** 取得している最中か */
+  get running() {
+    return !this.panel.hidden && !this.cancel.hidden;
+  }
+
+  /** onDone は、すべてそろったときに呼ばれる。onBack があれば、取得せずに戻るボタンを出す */
+  show(missing: engines.Model[], about: string, onDone: () => void, onBack?: () => void) {
+    this.onDone = onDone;
+    this.onBack = onBack ?? (() => {});
+    this.canGoBack = !!onBack;
+    this.about.textContent = about;
     this.missing = missing;
     this.list.replaceChildren(
-      ...missing.map(({ label, missing, license, source }) => {
+      ...missing.map(({ label, missing, license, source, terms }) => {
         const item = document.createElement("li");
         const detail = document.createElement("small");
-        detail.textContent = `取得元: ${source}　規約: ${license}`;
+        detail.textContent = `取得元: ${source}　規約: ${license}${terms ? `、${terms}` : ""}`;
         item.append(`${label} ${gigabytes(missing)}`, detail);
         return item;
       }),
@@ -53,12 +66,14 @@ export class Downloader {
     this.status.textContent = message;
     this.bar.hidden = true;
     this.start.hidden = false;
+    this.back.hidden = !this.canGoBack;
     this.cancel.hidden = true;
   }
 
   private async download() {
     const attempt = ++this.attempt;
     this.start.hidden = true;
+    this.back.hidden = true;
     this.cancel.hidden = false;
     this.bar.hidden = false;
     this.bar.removeAttribute("value");
@@ -72,7 +87,9 @@ export class Downloader {
         before ??= done;
         this.bar.max = total;
         this.bar.value = done;
-        const left = checking ? "中身を確かめています" : remaining(done - before, total - done, performance.now() - startedAt);
+        const left = checking
+          ? "中身を確かめています"
+          : remaining(done - before, total - done, performance.now() - startedAt);
         this.status.textContent = `${gigabytes(done)} / ${gigabytes(total)}${left && `（${left}）`}`;
       } else if (event.type === "done") this.onDone();
       else this.stop(event.message);

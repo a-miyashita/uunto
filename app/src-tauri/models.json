@@ -2,7 +2,7 @@
   {
     "id": "gemma-4-12b-qat",
     "kind": "brain",
-    "label": "返事を考えるモデル（Gemma 4 12B）",
+    "label": "Gemma 4 12B",
     "license": "Apache License 2.0",
     "source": "Hugging Face（google、unsloth）",
     "files": [
@@ -21,7 +21,7 @@
   {
     "id": "qwen3-asr-1.7b",
     "kind": "ears",
-    "label": "声を聞き取るモデル（Qwen3-ASR 1.7B）",
+    "label": "Qwen3-ASR 1.7B",
     "license": "Apache License 2.0",
     "source": "Hugging Face（ggml-org）",
     "files": [
@@ -40,14 +40,85 @@
   {
     "id": "voicevox-no7",
     "kind": "voice",
-    "label": "ロボットの声（VOICEVOX:No.7）",
     "license": "VOICEVOX 音声モデル 利用規約（右上の歯車から読めます）",
     "source": "GitHub（VOICEVOX）",
+    "label": "No.7",
+    "credit": "VOICEVOX:No.7",
+    "terms": "https://voiceseven.com/#j0200",
+    "speaker": 29,
     "files": [
       {
         "url": "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/6.vvm",
         "sha256": "975d29f225cf605b0e75a0bb66f3f952821b16bbfa49a3a9b96a7688bf21abbe",
         "size": 59304854
+      }
+    ]
+  },
+  {
+    "id": "voicevox-no7-story",
+    "kind": "voice",
+    "license": "VOICEVOX 音声モデル 利用規約（右上の歯車から読めます）",
+    "source": "GitHub（VOICEVOX）",
+    "label": "No.7（読み聞かせ）",
+    "credit": "VOICEVOX:No.7",
+    "terms": "https://voiceseven.com/#j0200",
+    "speaker": 31,
+    "files": [
+      {
+        "url": "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/6.vvm",
+        "sha256": "975d29f225cf605b0e75a0bb66f3f952821b16bbfa49a3a9b96a7688bf21abbe",
+        "size": 59304854
+      }
+    ]
+  },
+  {
+    "id": "voicevox-zundamon",
+    "kind": "voice",
+    "license": "VOICEVOX 音声モデル 利用規約（右上の歯車から読めます）",
+    "source": "GitHub（VOICEVOX）",
+    "label": "ずんだもん",
+    "credit": "VOICEVOX:ずんだもん",
+    "terms": "https://zunko.jp/con_ongen_kiyaku.html",
+    "speaker": 3,
+    "files": [
+      {
+        "url": "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/0.vvm",
+        "sha256": "ecd35374d4182cd883cba5040376f7f888cc6ba248b1c2f4cea07cdb34bb1318",
+        "size": 59308488
+      }
+    ]
+  },
+  {
+    "id": "voicevox-tsumugi",
+    "kind": "voice",
+    "license": "VOICEVOX 音声モデル 利用規約（右上の歯車から読めます）",
+    "source": "GitHub（VOICEVOX）",
+    "label": "春日部つむぎ",
+    "credit": "VOICEVOX:春日部つむぎ",
+    "terms": "https://tsumugi-official.studio.site/rule",
+    "speaker": 8,
+    "files": [
+      {
+        "url": "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/0.vvm",
+        "sha256": "ecd35374d4182cd883cba5040376f7f888cc6ba248b1c2f4cea07cdb34bb1318",
+        "size": 59308488
+      }
+    ]
+  },
+  {
+    "id": "voicevox-himari",
+    "kind": "voice",
+    "license": "VOICEVOX 音声モデル 利用規約（右上の歯車から読めます）",
+    "source": "GitHub（VOICEVOX）",
+    "label": "冥鳴ひまり",
+    "credit": "VOICEVOX:冥鳴ひまり",
+    "terms": "https://meimeihimari.wixsite.com/himari/terms-of-use",
+    "speaker": 14,
+    "files": [
+      {
+        "url": "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/1.vvm",
+        "sha256": "e16ffb6fc3e13e1be4ebc3831cc39df019cbac96b28bbed7653a4bb51c4d7d5d",
+        "size": 60571189
       }
     ]
   }

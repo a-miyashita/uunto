@@ -2,14 +2,30 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Message, ReplyEvent } from "./conductor.ts";
 
-export type Model = { id: string; label: string; license: string; source: string; missing: number };
+export type Model = {
+  id: string;
+  kind: "brain" | "ears" | "voice";
+  selected: boolean;
+  label: string;
+  license: string;
+  source: string;
+  missing: number;
+  /** 声だけにある。画面に出すクレジットと、その声の規約の場所 */
+  credit: string | null;
+  terms: string | null;
+};
 export type DownloadEvent =
   | { type: "progress"; done: number; total: number; checking: boolean }
   | { type: "done" }
   | { type: "error"; message: string };
 
-/** 遊ぶのに要るモデル。missing は、まだないファイルの大きさ */
+/** 選べるモデル。missing は、まだないファイルの大きさ */
 export const listModels = () => invoke<Model[]>("list_models");
+/** 使うモデルを替える。ファイルは先に取得しておく */
+export const selectModel = (id: string) => invoke<void>("select_model", { id });
+/** 使っていないモデルを消すと、空く大きさ */
+export const unusedSize = () => invoke<number>("unused_size");
+export const deleteUnused = () => invoke<void>("delete_unused");
 /** 止める。受け取った分は残り、次は続きから始まる */
 export const cancelDownload = () => invoke<void>("cancel_download");
 
