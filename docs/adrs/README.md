@@ -18,3 +18,6 @@
 | [0012](0012-vanilla-typescript.md) | 画面はフレームワークを使わない TypeScript で作る | 承認済 |
 | [0013](0013-voice-by-loudness.md) | 声の有無は、エコー除去したマイクの音の大きさで見分ける | 承認済 |
 | [0014](0014-qwen3-asr.md) | 音声認識は Qwen3-ASR 1.7B を使い、聞き違えたまま会話を続ける | 承認済 |
+| [0015](0015-llama-server-inside.md) | LLMと音声認識は、アプリが起動する llama.cpp のサーバーで動かす | 提案 |
+| [0016](0016-voicevox-core.md) | 音声合成は、VOICEVOX CORE をアプリに組み込んで動かす | 提案 |
+| [0017](0017-download-models.md) | モデルは初回起動時に取得し、設定で切り替えられるようにする | 提案 |
