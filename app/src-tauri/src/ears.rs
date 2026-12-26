@@ -3,9 +3,13 @@
 use crate::config;
 use async_trait::async_trait;
 use base64::{Engine, prelude::BASE64_STANDARD};
+use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::json;
-use std::time::Duration;
+use std::time::{Duration, Instant};
+
+/// サーバーがモデルを読み込み終わるのを、どれだけ待つか
+const LOADING_LIMIT: Duration = Duration::from_secs(60);
 
 #[async_trait]
 pub trait Ears: Send + Sync {
@@ -117,7 +121,8 @@ impl QwenEars {
         let form = reqwest::multipart::Form::new()
             .part("file", file)
             .text("language", "ja")
-            .text("temperature", "0");
+            .text("temperature", "0")
+            .text("max_tokens", config::EARS_MAX_TOKENS.to_string());
         let request = self
             .http
             .post(format!("{}/v1/audio/transcriptions", config::EARS_URL))
@@ -130,13 +135,29 @@ impl QwenEars {
 #[async_trait]
 impl Ears for QwenEars {
     async fn check(&self) -> Option<String> {
-        let request = self
-            .http
-            .get(format!("{}/health", config::EARS_URL))
-            .timeout(Duration::from_secs(5));
-        match request.send().await.and_then(|r| r.error_for_status()) {
-            Ok(_) => None,
-            Err(_) => Some("声の聞き取りを使うには、「npm run ears」を実行してください".into()),
+        let started = Instant::now();
+        loop {
+            let request = self
+                .http
+                .get(format!("{}/health", config::EARS_URL))
+                .timeout(Duration::from_secs(5));
+            match request.send().await.map(|r| r.status()) {
+                Ok(status) if status.is_success() => return None,
+                // モデルを読み込んでいる間は 503 を返す
+                Ok(StatusCode::SERVICE_UNAVAILABLE) if started.elapsed() < LOADING_LIMIT => {
+                    tokio::time::sleep(Duration::from_millis(500)).await;
+                }
+                Ok(status) => {
+                    return Some(format!(
+                        "声の聞き取りの準備ができません（{status}）。「npm run ears」の画面を確かめてください"
+                    ));
+                }
+                Err(_) => {
+                    return Some(
+                        "声の聞き取りを使うには、「npm run ears」を実行してください".into(),
+                    );
+                }
+            }
         }
     }
 

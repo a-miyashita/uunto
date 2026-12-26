@@ -33,10 +33,11 @@ export class UtteranceCutter {
     this.frameSize = (sampleRate * FRAME_MS) / 1000;
   }
 
-  /** いま溜めている発話を捨てる。周りの静かさは覚えておく */
+  /** いま溜めている発話と、その続きの声を捨てる。周りの静かさは覚えておく */
   reset() {
     this.frames = [];
     this.startedAt = null;
+    this.detector.skip();
   }
 
   push(samples: Float32Array): UtteranceEvent[] {

@@ -58,8 +58,10 @@ function show() {
 async function saveText() {
   const text = said.value.trim();
   if (!text) return;
-  await call(`${id()}.json`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
-  saved[id()] = text;
+  // 保存を待つ間に、次の文へ移ることがある
+  const key = id();
+  await call(`${key}.json`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ text }) });
+  saved[key] = text;
 }
 
 /** 録音を始める。戻り値を呼ぶと、止めて保存する */

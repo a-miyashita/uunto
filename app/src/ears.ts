@@ -6,7 +6,7 @@ import { toWav } from "./wav.ts";
 /** 音声認識のモデルが受け取る細かさ */
 export const EAR_SAMPLE_RATE = 16000;
 
-/** off は切ってある、opening は開くのを待つ間、on は開いている間、failed は使えなかったとき */
+/** off は切ってある、opening は開くのを待つ間、on は開いている間、failed はマイクが使えなかったとき */
 export type EarStatus = "off" | "opening" | "on" | "failed";
 
 export interface EarDeps {
@@ -16,6 +16,8 @@ export interface EarDeps {
   listening(): boolean;
   onHeard(text: string): void;
   onStatus(status: EarStatus): void;
+  /** 聞き取りに失敗した。マイクは開いたまま */
+  onError(error: unknown): void;
 }
 
 export class Ear {
@@ -80,12 +82,12 @@ export class Ear {
       // 聞き取りを待つ間に、文字で話しかけられることがある
       if (text && session === this.session && this.deps.listening()) this.deps.onHeard(text);
     } catch (error) {
-      if (session === this.session) this.fail(error);
+      if (session === this.session) this.deps.onError(error);
     }
   }
 
   private fail(error: unknown) {
-    console.error("声を聞けない", error);
+    console.error("マイクが使えない", error);
     this.close();
     this.deps.onStatus("failed");
   }

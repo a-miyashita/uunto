@@ -22,7 +22,7 @@ const MIC_HINTS: Record<MicStatus, string> = {
 
 const EAR_HINTS: Record<EarStatus, string> = {
   off: "マイクはきってあるよ",
-  opening: "マイクをよういしているよ",
+  opening: "きくじゅんびをしているよ",
   on: "きいているよ。はなしかけてね",
   failed: "マイクがつかえません。文字で話してください",
 };
@@ -49,6 +49,10 @@ let conductor: Conductor<AudioBuffer> | null = null;
 /** 声で話すか、文字で話すか。文字のときは、遊びでもマイクを開かない */
 let useMic = true;
 let playing = false;
+/** 会話できるか。準備の間と、エンジンが使えない間は偽 */
+let ready = false;
+/** 声を聞こうとした回ごとに増やす。準備を待つ間に、やめることがあるため */
+let earAttempt = 0;
 
 const synthesize = async (text: string) => player.decode(await engines.synthesize(text));
 
@@ -80,13 +84,18 @@ function moveMouth() {
 const ear = new Ear({
   open: () => openMic(true, EAR_SAMPLE_RATE),
   transcribe: engines.transcribe,
-  listening: () => face.dataset.state === "idle",
+  listening: () => ready && face.dataset.state === "idle",
   onHeard: (text) => {
     // 聞き違えたときに、そばの大人が事情を分かるように見せる
     showEar("on", `「${text}」ってきこえたよ`);
     void conductor?.hear(text);
   },
   onStatus: (status) => showEar(status),
+  onError: (error) => {
+    console.error(error);
+    // 一度の失敗なら聞き直せる。サーバーが止まっていれば、起動のしかたが出る
+    void openEar();
+  },
 });
 
 function showEar(status: EarStatus, hint = EAR_HINTS[status]) {
@@ -105,14 +114,22 @@ function layout() {
 
 /** 話しかけられるのを待つ。声が使えなくても、文字では話せる */
 async function openEar() {
+  closeEar();
+  const attempt = earAttempt;
   showEar("opening");
-  const problem = await engines.checkEars();
-  if (!useMic) return;
+  const problem = await engines.checkEars().catch(describe);
+  if (attempt !== earAttempt) return;
   if (problem) showEar("failed", problem);
   else await ear.open();
 }
 
-function setReady(ready: boolean) {
+function closeEar() {
+  earAttempt++;
+  ear.close();
+}
+
+function setReady(value: boolean) {
+  ready = value;
   earBar.hidden = !ready;
   input.disabled = !ready;
   send.disabled = !ready;
@@ -139,7 +156,7 @@ function showMic(status: MicStatus) {
 }
 
 function showProblems(problems: string[]) {
-  ear.close();
+  closeEar();
   setReady(false);
   setFace("sleeping");
   caption.textContent = "まだおきられないみたい";
@@ -171,7 +188,8 @@ async function prepare() {
           fixed,
           play: (clip) => player.play(clip),
           stop: () => player.stop(),
-          onState: setFace,
+          // 失敗の後始末をしている間は、待機の顔に戻さない
+          onState: (state) => ready && setFace(state),
           onSpeak: (text) => (caption.textContent = text),
           onPlay: showPlay,
           onError: (error) => void recover(error),
@@ -197,7 +215,9 @@ const describe = (error: unknown) => (error instanceof Error ? error.message : S
 /** 返事に失敗したとき。エンジンが止まっていれば、起動のしかたを見せる */
 async function recover(error: unknown) {
   console.error(error);
+  closeEar();
   setReady(false);
+  setFace("thinking");
   const problems = await engines.checkEngines().catch(() => []);
   showProblems(problems.length ? problems : [describe(error)]);
 }
@@ -213,7 +233,7 @@ earToggle.addEventListener("click", () => {
   // 声が使えなくて文字にしていたときは、もう一度声を試す
   useMic = !useMic || earStatus.dataset.status === "failed";
   if (useMic) void openEar();
-  else ear.close();
+  else closeEar();
 });
 stop.addEventListener("click", () => conductor?.stopPlay());
 window.addEventListener("keydown", (event) => {

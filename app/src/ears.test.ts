@@ -24,6 +24,7 @@ function setup(t: TestContext, { echoCancellation = true, transcribe = async () 
     listening: () => state.listening,
     onHeard: (text) => log.push(`聞こえた ${text}`),
     onStatus: (status) => log.push(status),
+    onError: () => log.push("聞き取りに失敗"),
   });
   const play = (ms: number, db: number) => {
     for (let t = 0; t < ms; t += 20) send(new Float32Array(EAR_SAMPLE_RATE / 50).fill(10 ** (db / 20)));
@@ -71,6 +72,33 @@ test("ロボットが話している間と、その間に始まった声は使�
   assert.equal(log.at(-1), "聞こえた わんわん");
 });
 
+test("ロボットが話している間に声を出しても、少し空けた答えは使う", async (t) => {
+  const { ear, log, state, quiet, voice } = setup(t);
+  await ear.open();
+  quiet(2000);
+  state.listening = false;
+  voice(300);
+  quiet(100);
+  state.listening = true;
+  quiet(400);
+  voice(500);
+  quiet(2000);
+  await tick();
+  assert.equal(log.at(-1), "聞こえた わんわん");
+  assert.equal(state.transcribed, 1);
+});
+
+test("聞き取りに失敗したら知らせる。マイクは開いたままにする", async (t) => {
+  const { ear, log, state, quiet, voice } = setup(t, { transcribe: () => Promise.reject(new Error("つながらない")) });
+  await ear.open();
+  quiet(2000);
+  voice(500);
+  quiet(2000);
+  await tick();
+  assert.equal(log.at(-1), "聞き取りに失敗");
+  assert.equal(state.closed, 0);
+});
+
 test("切った後に聞き取りが終わっても、渡さない", async (t) => {
   let done: (text: string) => void = () => {};
   const { ear, log, state, quiet, voice } = setup(t, { transcribe: () => new Promise<string>((resolve) => (done = resolve)) });
@@ -85,19 +113,13 @@ test("切った後に聞き取りが終わっても、渡さない", async (t) =
   assert.equal(state.closed, 1);
 });
 
-test("エコー除去が効かない、マイクが外れた、聞き取りに失敗したら、マイクを閉じて知らせる", async (t) => {
+test("エコー除去が効かないか、マイクが外れたら、マイクを閉じて知らせる", async (t) => {
   const noEcho = setup(t, { echoCancellation: false });
   await noEcho.ear.open();
   const lost = setup(t);
   await lost.ear.open();
   lost.lose();
-  const broken = setup(t, { transcribe: () => Promise.reject(new Error("つながらない")) });
-  await broken.ear.open();
-  broken.quiet(2000);
-  broken.voice(500);
-  broken.quiet(2000);
-  await tick();
-  for (const { log, state } of [noEcho, lost, broken]) {
+  for (const { log, state } of [noEcho, lost]) {
     assert.equal(log.at(-1), "failed");
     assert.equal(state.closed, 1);
   }

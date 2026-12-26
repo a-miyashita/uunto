@@ -15,6 +15,8 @@ pub const SPEAKER: u32 = 29;
 
 /// 音声認識（experiments/serve-asr.mjs が起動する。番号はそちらと合わせる）
 pub const EARS_URL: &str = "http://127.0.0.1:18178";
+/// 書き起こす長さの上限。同じ音を繰り返し続けたときに止める。10秒の発話なら届かない見込み
+pub const EARS_MAX_TOKENS: u32 = 128;
 
 pub const SYSTEM_PROMPT: &str = include_str!("../../../prompts/robot.md");
 /// 聞き返した次の返事にだけ足す指示
