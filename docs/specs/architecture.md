@@ -32,27 +32,53 @@ flowchart LR
 
 ## 窓口
 
-差し替えられるように、アプリからは次の形だけを使う。
+頭と口は、Rust 側（`app/src-tauri/src/`）の窓口の後ろに置く。替えるときは、同じ窓口の実装を足す。
 
-```ts
-interface Brain {
-  // 文が1つできるたびに返す。全文を待たずに話し始めるため
-  reply(history: Message[], signal: AbortSignal): AsyncIterable<BrainEvent>;
+```rust
+trait Brain {
+    async fn check(&self) -> Option<String>; // 使えない理由。None なら使える
+    async fn warm_up(&self) -> Result<(), String>;
+    // 文が1つできるたびに on_event を呼ぶ。全文を待たずに話し始めるため
+    async fn reply(&self, history: &[Message], on_event: &(dyn Fn(BrainEvent) + Send + Sync)) -> Result<(), String>;
 }
-type BrainEvent =
-  | { type: "sentence"; text: string }
-  | { type: "play"; name: string; args: unknown };
+enum BrainEvent { Sentence(String), Play { name: String, args: Value } }
 
-interface Mouth {
-  synthesize(text: string, signal: AbortSignal): Promise<ArrayBuffer>;
-}
-
-interface Ear {
-  onVoiceStart(cb: () => void): void; // 掛け合いで使う。内容は問わない
-  onVoiceEnd(cb: () => void): void;
-  onUtterance(cb: (text: string) => void): void; // 自由会話で使う
+trait Mouth {
+    async fn check(&self) -> Option<String>;
+    async fn warm_up(&self) -> Result<(), String>;
+    async fn synthesize(&self, text: &str) -> Result<Vec<u8>, String>; // WAV
 }
 ```
+
+画面側（`app/src/`）は、次の Tauri コマンドだけを使う。
+
+| コマンド | 内容 |
+|---|---|
+| `check_engines()` | 足りないものを、どうすればよいかの文で返す。空なら使える |
+| `warm_up()` | 頭と口を先に読み込む |
+| `start_reply(history, channel)` | 返事を作り始める。`sentence`、`play`、`done`、`error` を channel で送る。前の返事が残っていれば止める |
+| `cancel_reply()` | 返事を止める。止めた返事からは、何も届かない |
+| `synthesize(text)` | 一文を合成して WAV を返す |
+
+モデル名、接続先、話者番号などの値は `app/src-tauri/src/config.rs` にまとめる。
+
+頭と口への接続は、プロキシの設定に従わない。会話を外に出さないため（[ADR 0001](../adrs/0001-local-capable.md)）。
+
+耳の窓口は、まだ決めていない。
+
+## 文の切り出し
+
+- 「。」「!」「?」（全角も）までを一文とする。続く記号は同じ文に含める。最後に残った文も送る
+- 読み上げる前に、文字で書かれた遊びの指定（`count_together(from=10, to=1)` のような形）と絵文字を取り除く
+- 読める文字が残らない文は送らない
+- 返事の長さには上限を置く。LLMが同じ言葉を繰り返し続けたときに止めるため
+
+## 起動時の確認
+
+- Ollama、モデル、VOICEVOX が使えるか確かめる。足りなければ、何をすればよいかと「もう一度確かめる」ボタンを出し、入力欄を使えなくする
+- 使えれば、頭と口を読み込み、相づちを合成してから、入力欄を使えるようにする
+- アプリが開いている間は、20分ごとに頭を読み込み直し、モデルがGPUから外れないようにする
+- VOICEVOX が CPU モードで動いているかは API から分からないので、案内の文に書くだけにする
 
 ## 会話の状態
 
@@ -67,7 +93,12 @@ stateDiagram-v2
 ```
 
 - 発言を受け取ったら、**LLMを待たずにすぐ**「うーんと……」と反応する（[ADR 0004](../adrs/0004-show-the-wait.md)）
+- 相づちは数種類を順番に使う。相づちが鳴り終わってから、返事の声を続ける
 - 相づちと数字の声は、起動時に合成して手元に置いておく
+- 話している途中で新しい発言が来たら、いまの返事をやめて、新しい発言に答える
+- 読み上げられる返事が1つも来なければ、決まった一言を話す。黙り込まないため
+- LLMに送る履歴は、直近の10発言まで。ロボットの発言は、実際に話し始めた文だけを残す
+- 口の開き具合は、再生中の音の大きさで決める
 
 ## 掛け合い（一緒に数える）
 

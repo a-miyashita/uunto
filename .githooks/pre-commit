@@ -13,12 +13,3 @@ if [ -n "$bad" ]; then
   echo "配布用の効果音など、本当に必要なものだけ --no-verify で通してください。" >&2
   exit 1
 fi
-
-email=$(git var GIT_AUTHOR_IDENT | sed 's/.*<\(.*\)>.*/\1/')
-case "$email" in
-  *noreply*) ;;
-  *)
-    echo "コミットを中止しました。作者メール <$email> が履歴に残ります。" >&2
-    echo "GitHub の noreply アドレスを設定してください（README.md の「開発の準備」参照）。" >&2
-    exit 1 ;;
-esac

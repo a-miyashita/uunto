@@ -10,7 +10,7 @@
 
 名前は、ロボットが考えるときの「うーんと……」から取りました。
 
-**状態: 検証中。** まだアプリはありません。いまあるのは設計メモ、プロンプト、検証用スクリプトです。
+**状態: 開発中（v0.1）。** 文字を打つと、ロボットが声で返します。一緒に数える遊びとマイクは、まだありません。
 
 ## 方針
 
@@ -33,23 +33,34 @@
 | `docs/plans/` | 開発中の計画と申し送り。次にやること、未確認の事項 |
 | `prompts/` | ロボットの性格と、LLMから呼べる遊びの定義 |
 | `experiments/` | 検証用スクリプト（Node.js、依存パッケージなし） |
-| `app/` | デスクトップアプリ（v0.1で追加予定） |
+| `app/` | デスクトップアプリ（Tauri 2）。`src/` が画面側、`src-tauri/` が Rust 側 |
 | `AGENTS.md` | 開発のルール。ドキュメントの書き方も含む |
 
 ## 開発の準備
 
 開発と検証は、GPUを積んだ Windows マシンで行います。
 
-必要なもの: Git、Node.js 20以上、Ollama、VOICEVOX（または AivisSpeech）。
-Rust と Tauri の準備は、アプリを作り始めるときでかまいません。
+必要なもの: Git、Node.js 24以上、Rust、Visual Studio の「C++ によるデスクトップ開発」、Ollama、VOICEVOX。
 
 ```powershell
 git clone https://github.com/a-miyashita/uunto
 cd uunto
 git config core.hooksPath .githooks
-git config user.email "<GitHubのnoreplyアドレス>"
 ```
 
-noreplyアドレスは GitHub の Settings → Emails にあります。`core.hooksPath` を設定すると、録音ファイルや通常のメールアドレスでのコミットが止まります。
+`core.hooksPath` を設定すると、録音ファイルや `private/` のコミットが止まります。
 
-準備ができたら、[docs/plans/handoff.md](docs/plans/handoff.md) で次にやることを確かめてください。
+## 動かす
+
+Ollama と、CPU モードの VOICEVOX を起動しておきます。モデルは初回だけ取得します。
+
+```powershell
+ollama pull gemma4:12b
+cd app
+npm install
+npm run tauri dev
+```
+
+テストは、画面側が `npm test`、Rust 側が `app/src-tauri` で `cargo test` です。
+
+次にやることは、[docs/plans/handoff.md](docs/plans/handoff.md) にあります。
