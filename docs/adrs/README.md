@@ -5,7 +5,7 @@
 | 番号 | 決定 | 状態 |
 |---|---|---|
 | [0001](0001-local-capable.md) | いつでもローカルだけで動かせる状態を保つ | 提案 |
-| [0002](0002-program-drives-call-and-response.md) | 掛け合いの進行はプログラムが担当する | 提案 |
+| [0002](0002-program-drives-call-and-response.md) | 掛け合いの進行はプログラムが担当する | 承認済 |
 | [0003](0003-ollama.md) | LLMの実行に Ollama を使う | 承認済 |
 | [0004](0004-show-the-wait.md) | 待ち時間は消すより見せる | 承認済 |
 | [0005](0005-tauri.md) | デスクトップアプリは Tauri 2 で作る | 承認済 |

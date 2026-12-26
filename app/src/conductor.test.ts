@@ -10,6 +10,7 @@ function setup() {
   let emit: (event: ReplyEvent) => void = () => {};
   let endClip: (() => void) | null = null;
   let failOn = "";
+  let now = 0;
   const conductor = new Conductor<string>(
     {
       startReply: async (history, onEvent) => {
@@ -21,6 +22,7 @@ function setup() {
         if (text === failOn) throw new Error("合成の失敗");
         return text;
       },
+      fixed: async (text) => text,
       play: (clip) => {
         log.push(`play ${clip}`);
         return new Promise((resolve) => (endClip = resolve));
@@ -31,6 +33,10 @@ function setup() {
       },
       onState: (state) => log.push(state),
       onSpeak: () => {},
+      onPlay: (active) => log.push(active ? "遊び始め" : "遊び終わり"),
+      voice: { listen: () => () => {} },
+      // 待ち時間はすぐ過ぎたことにする
+      clock: { now: () => (now += 5000), sleep: async () => {} },
       onError: (error) => log.push(`error ${(error as Error).message}`),
     },
     [{ text: "うーんと", clip: "うーんと" }],
@@ -87,13 +93,68 @@ test("途中で新しい発言が来たら、前の返事をやめ、話した�
   assert.equal(t.log.at(-1), "idle");
 });
 
-test("遊びの指定には、決まった一言で返す", async () => {
+test("返事を話し終えてから数え始め、最後にほめる", async () => {
+  const t = setup();
+  const turn = t.conductor.hear("3から2");
+  await tick();
+  await t.emit({ type: "play", name: "count_together", args: { from: 3, to: 2 } });
+  await t.emit({ type: "play", name: "count_together", args: { from: 1, to: 9 } });
+  await t.emit({ type: "sentence", text: "かぞえよう!" });
+  await t.emit({ type: "done" });
+  for (let i = 0; i < 6; i++) await t.end();
+  await turn;
+  assert.deepEqual(t.log.slice(2), [
+    ...["talking", "play かぞえよう!", "遊び始め", "talking", "play せーの!"],
+    ...["talking", "play 3!", "listening", "talking", "play 2!", "listening"],
+    ...["talking", "play すごい!", "遊び終わり", "idle"],
+  ]);
+  void t.conductor.hear("もう1回");
+  await tick();
+  assert.deepEqual(t.histories[1], [
+    { role: "user", content: "3から2" },
+    { role: "assistant", content: "かぞえよう!", play: { name: "count_together", args: { from: 3, to: 2 } } },
+    { role: "user", content: "もう1回" },
+  ]);
+});
+
+test("数えるのを途中でやめると、一言だけ言って待機に戻る", async () => {
+  const t = setup();
+  const turn = t.conductor.hear("1から10");
+  await tick();
+  await t.emit({ type: "play", name: "count_together", args: {} });
+  await t.emit({ type: "done" });
+  await t.end();
+  await t.end();
+  assert.equal(t.log.at(-1), "play 1!");
+  t.conductor.stopPlay();
+  await tick();
+  assert.deepEqual(t.log.slice(-2), ["talking", "play またあそぼうね!"]);
+  await t.end();
+  await turn;
+  assert.deepEqual(t.log.slice(-2), ["遊び終わり", "idle"]);
+});
+
+test("「せーの!」の間にやめても、数え始めない", async () => {
   const t = setup();
   void t.conductor.hear("1から10");
   await tick();
-  await t.emit({ type: "play", name: "count_together", args: { from: 1, to: 10 } });
+  await t.emit({ type: "play", name: "count_together", args: {} });
+  await t.emit({ type: "done" });
   await t.end();
-  assert.match(t.log.at(-1)!, /^play いっしょに数えるの/);
+  assert.equal(t.log.at(-1), "play せーの!");
+  t.conductor.stopPlay();
+  await tick();
+  assert.equal(t.log.at(-1), "play またあそぼうね!");
+});
+
+test("知らない遊びは無視する", async () => {
+  const t = setup();
+  void t.conductor.hear("あ");
+  await tick();
+  await t.emit({ type: "play", name: "fly_together", args: {} });
+  await t.emit({ type: "done" });
+  await t.end();
+  assert.equal(t.log.at(-1), "play うんうん、それで?");
 });
 
 test("読み上げられる返事がなくても、黙り込まない", async () => {
