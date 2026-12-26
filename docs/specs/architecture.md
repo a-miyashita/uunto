@@ -40,7 +40,7 @@ trait Brain {
     async fn warm_up(&self, partner: &Profile) -> Result<(), String>;
     async fn read_name(&self, answer: &str) -> Result<HeardName, String>; // 名前の読みと性別
     // 文が1つできるたびに on_event を呼ぶ。全文を待たずに話し始めるため
-    async fn reply(&self, partner: &Profile, history: &[Message], on_event: &(dyn Fn(BrainEvent) + Send + Sync)) -> Result<(), String>;
+    async fn reply(&self, partner: &Profile, history: &[Message], cue: Option<Cue>, on_event: &(dyn Fn(BrainEvent) + Send + Sync)) -> Result<(), String>;
 }
 enum BrainEvent { Sentence(String), Play { name: String, args: Value } }
 
@@ -63,7 +63,7 @@ trait Ears {
 |---|---|
 | `check_engines()` | 頭と口が使えるようになるまで待つ。使えなければ、理由を返す。空なら使える |
 | `warm_up()` | 頭と口を先に読み込む |
-| `start_reply(history, channel)` | 返事を作り始める。`sentence`、`play`、`done`、`error` を channel で送る。前の返事が残っていれば止める |
+| `start_reply(history, cue, channel)` | 返事を作り始める。`cue` は、数える遊びの前置きなら `before_count`、数え終わった後の感想なら `after_count`、ほかは null。`sentence`、`play`、`done`、`error` を channel で送る。前の返事が残っていれば止める |
 | `cancel_reply()` | 返事を止める。止めた返事からは、何も届かない |
 | `synthesize(text)` | 一文を合成して WAV を返す |
 | `check_ears()` | 耳が使えるか確かめ、使えれば準備する。使えなければ、どうすればよいかを返す |
@@ -200,14 +200,21 @@ stateDiagram-v2
 - 相づちと数字の声は、起動時に合成して手元に置いておく
 - 話している途中で新しい発言が来たら、いまの返事をやめて、新しい発言に答える
 - 読み上げられる返事が1つも来なければ、決まった一言を話す。黙り込まないため
-- LLMに送る履歴は、直近の10発言まで。ロボットの発言は、実際に話し始めた文だけを残す
+- LLMに送る履歴は、直近の20発言まで。ロボットの発言は、実際に話し始めた文だけを残す
 - 口の開き具合は、再生中の音の大きさで決める
 
 ## 掛け合い（一緒に数える）
 
 進行はプログラムが担当する（[ADR 0002](../adrs/0002-program-drives-call-and-response.md)）。
 
-「何を言ったか」は判定しない。**声が出たか**だけを見る。
+始め方は2つある（[ADR 0019](../adrs/0019-start-counting-by-program.md)）。
+
+- 「1から10」「5まで」「かぞえて」のような、はっきりした頼み方は、プログラムが聞き分けて必ず始める。「もういっかい」は、数えたすぐ後だけ、同じ範囲で始める（`app/src/count-request.ts`）
+- ほかの言い方では、LLMが遊びを指定したときに始める
+
+始める前の一言は、LLMが言う（`prompts/before-count.md`）。何も言わなければ、「いっしょに、かぞえよう!」と言う。
+
+遊びの間は、「何を言ったか」は判定しない。**声が出たか**だけを見る。
 
 1. 返事を話し終えてから、ロボット「せーの!」
 2. ロボットが数を言う
@@ -216,6 +223,7 @@ stateDiagram-v2
    - 一定時間、声がない → 責めずに次の数へ
    - 声が長すぎる → 終わりを待たずに次の数へ
 4. 最後の数でも同じように待ってから「すごい!」
+5. その間にLLMが作った感想を続けて話し、次に何をしたいかを聞く（`prompts/after-count.md`）
 
 - ロボットの声に重なった声や、少し先に出た声も数える。ただし、ロボットが言い終わるまでは次へ進まない
 - 「せーの!」の間に終わった声は数えない。続いている声は、最初の数の声として数える

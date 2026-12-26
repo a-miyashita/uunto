@@ -16,8 +16,9 @@ pub const BRAIN_ARGS: &[&str] = &[
     "--cache-ram",
     "0",
 ];
-/// Ollama が gemma4 に使っていた値。書かないと、llama.cpp が決めた別の値になる
-pub const TEMPERATURE: f64 = 1.0;
+/// 1.0 では「数えられちゃった」が「せつらえちゃった」になるような、言葉の崩れが出る。0.6 では同じ言い回しが増える
+pub const TEMPERATURE: f64 = 0.7;
+/// ここから3つは、Ollama が gemma4 に使っていた値。書かないと、llama.cpp が決めた別の値になる
 pub const TOP_K: u32 = 64;
 pub const TOP_P: f64 = 0.95;
 pub const MIN_P: f64 = 0.0;
@@ -67,4 +68,7 @@ pub const PARTNER: &str = include_str!("../../../prompts/partner.md");
 pub const READ_NAME: &str = include_str!("../../../prompts/read-name.md");
 /// 読み取った名前の長さの上限。これより長ければ、名前ではなく話とみなす
 pub const MAX_NAME: usize = 12;
+/// 数える遊びの前と後にだけ足す指示
+pub const BEFORE_COUNT: &str = include_str!("../../../prompts/before-count.md");
+pub const AFTER_COUNT: &str = include_str!("../../../prompts/after-count.md");
 pub const TOOLS: &str = include_str!("../../../prompts/tools.json");

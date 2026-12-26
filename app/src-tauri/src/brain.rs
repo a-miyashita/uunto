@@ -31,6 +31,14 @@ pub struct Play {
     pub args: Value,
 }
 
+/// 遊びの前後に、何を話すかを伝える合図
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cue {
+    BeforeCount,
+    AfterCount,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum BrainEvent {
     Sentence(String),
@@ -66,6 +74,7 @@ pub trait Brain: Send + Sync {
         &self,
         partner: &Profile,
         history: &[Message],
+        cue: Option<Cue>,
         on_event: &(dyn Fn(BrainEvent) + Send + Sync),
     ) -> Result<(), String>;
 }
@@ -246,6 +255,7 @@ impl LlamaBrain {
         &self,
         partner: &Profile,
         history: &[Message],
+        cue: Option<Cue>,
         max_tokens: u32,
     ) -> Result<reqwest::Response, String> {
         let mut messages = vec![json!({
@@ -253,9 +263,12 @@ impl LlamaBrain {
             "content": format!("{}{}", config::SYSTEM_PROMPT, partner.prompt()),
         })];
         messages.extend(history.iter().flat_map(to_api));
-        if just_asked_back(history) {
-            messages.push(json!({ "role": "system", "content": config::AFTER_ASK_BACK }));
-        }
+        let extra = match cue {
+            Some(Cue::BeforeCount) => Some(config::BEFORE_COUNT),
+            Some(Cue::AfterCount) => Some(config::AFTER_COUNT),
+            None => just_asked_back(history).then_some(config::AFTER_ASK_BACK),
+        };
+        messages.extend(extra.map(|content| json!({ "role": "system", "content": content })));
         self.send(json!({
             "messages": messages,
             "tools": self.tools,
@@ -302,7 +315,7 @@ impl Brain for LlamaBrain {
             content: "こんにちは".into(),
             play: None,
         }];
-        let res = self.chat(partner, &hello, 1).await?;
+        let res = self.chat(partner, &hello, None, 1).await?;
         res.bytes()
             .await
             .map_err(|e| format!("返事づくりの準備に失敗しました: {e}"))?;
@@ -346,9 +359,10 @@ impl Brain for LlamaBrain {
         &self,
         partner: &Profile,
         history: &[Message],
+        cue: Option<Cue>,
         on_event: &(dyn Fn(BrainEvent) + Send + Sync),
     ) -> Result<(), String> {
-        let mut res = self.chat(partner, history, config::MAX_TOKENS).await?;
+        let mut res = self.chat(partner, history, cue, config::MAX_TOKENS).await?;
         let mut parser = ReplyParser::default();
         while let Some(bytes) = res
             .chunk()

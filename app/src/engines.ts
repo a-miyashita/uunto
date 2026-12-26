@@ -1,6 +1,6 @@
 // Rust 側の頭と口を呼ぶ窓口
 import { Channel, invoke } from "@tauri-apps/api/core";
-import type { Message, ReplyEvent } from "./conductor.ts";
+import type { Cue, Message, ReplyEvent } from "./conductor.ts";
 import type { HeardName } from "./introduction.ts";
 
 /** 話す相手。call は「はるとくん」のような呼び方で、空ならまだ聞いていない */
@@ -58,8 +58,8 @@ export const notices = (about: "voice" | "software") => invoke<{ title: string; 
 export const checkPc = () => invoke<string | null>("check_pc");
 export const cancelReply = () => invoke<void>("cancel_reply");
 
-export function startReply(history: Message[], onEvent: (event: ReplyEvent) => void) {
+export function startReply(history: Message[], cue: Cue | null, onEvent: (event: ReplyEvent) => void) {
   const channel = new Channel<ReplyEvent>();
   channel.onmessage = onEvent;
-  return invoke<void>("start_reply", { history, channel });
+  return invoke<void>("start_reply", { history, cue, channel });
 }

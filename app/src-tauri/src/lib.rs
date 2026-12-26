@@ -9,7 +9,7 @@ mod sidecar;
 mod speech;
 mod store;
 
-use brain::{Brain, BrainEvent, HeardName, LlamaBrain, Message};
+use brain::{Brain, BrainEvent, Cue, HeardName, LlamaBrain, Message};
 use ears::{Ears, QwenEars};
 use models::{DownloadEvent, Kind, Listed, Models};
 use mouth::{CoreMouth, Mouth};
@@ -133,6 +133,7 @@ async fn warm_up(
 #[tauri::command]
 fn start_reply(
     history: Vec<Message>,
+    cue: Option<Cue>,
     channel: ipc::Channel<ReplyEvent>,
     engines: State<'_, Engines>,
     profiles: State<'_, ProfileStore>,
@@ -143,7 +144,7 @@ fn start_reply(
         // 画面が閉じていれば送れないが、することはない
         let send = |event: ReplyEvent| drop(channel.send(event));
         let result = brain
-            .reply(&partner, &history, &|event| send(event.into()))
+            .reply(&partner, &history, cue, &|event| send(event.into()))
             .await;
         send(match result {
             Ok(()) => ReplyEvent::Done,
