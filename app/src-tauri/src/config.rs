@@ -28,9 +28,17 @@ pub const MIN_P: f64 = 0.0;
 /// 返事の長さの上限。同じ言葉を繰り返し続けたときに止める。ふだんの返事は1〜2文で、届かない
 pub const MAX_TOKENS: u32 = 120;
 
-pub const VOICEVOX_URL: &str = "http://127.0.0.1:50021";
+/// 声のモデル。取得する版は app/scripts/setup.json で決める
+pub const VOICE_MODEL: &str = "6.vvm";
 /// No.7（ノーマル）
 pub const SPEAKER: u32 = 29;
+/// 画面に出す規約。題名と、npm run setup が置くファイル
+pub const NOTICES: &[(&str, &str)] = &[
+    ("VOICEVOX 音声モデルの利用規約", "voice-models.txt"),
+    ("VOICEVOX ONNX Runtime の利用規約", "onnxruntime.txt"),
+    ("VOICEVOX CORE のライセンス", "core.txt"),
+    ("Open JTalk の辞書のライセンス", "dictionary.txt"),
+];
 
 /// 音声認識のモデル。取得する版は app/scripts/setup.json で決める
 pub const EARS_MODEL: &str = "Qwen3-ASR-1.7B-Q8_0.gguf";

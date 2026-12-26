@@ -1,8 +1,33 @@
 {
+  "cmake": {
+    "url": "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-windows-x86_64.zip",
+    "sha256": "146cb18047db605762c0ac1297fc52236d6d03ac0b866a40bbd680534d96d01d",
+    "unzip": "cmake"
+  },
   "llama": {
     "url": "https://github.com/ggml-org/llama.cpp/releases/download/b13710/llama-b13710-bin-win-vulkan-x64.zip",
     "sha256": "0fc304dd213c509effb10065311497023d1e708f69e0a7aee3a666812d4fd0e4",
     "unzip": "llama"
+  },
+  "voicevox": {
+    "onnxruntime": {
+      "url": "https://github.com/VOICEVOX/onnxruntime-builder/releases/download/voicevox_onnxruntime-1.23.2/voicevox_onnxruntime-win-x64-1.23.2.tgz",
+      "sha256": "1bf9635d1c0ffd4e7345e0f628cecbabde65782c73c5051d52a52e7edf7ce11c",
+      "unzip": "onnxruntime"
+    },
+    "dictionary": {
+      "url": "https://github.com/r9y9/open_jtalk/releases/download/v1.11.1/open_jtalk_dic_utf_8-1.11.tar.gz",
+      "sha256": "fe6ba0e43542cef98339abdffd903e062008ea170b04e7e2a35da805902f382a",
+      "unzip": "dictionary"
+    },
+    "modelTerms": {
+      "url": "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/TERMS.txt",
+      "sha256": "9c0caf98b31ef82e3686e8fca39d53c85965059d2206be3c83efc3751d32c83a"
+    },
+    "coreLicense": {
+      "url": "https://raw.githubusercontent.com/VOICEVOX/voicevox_core/0.17.2/LICENSE",
+      "sha256": "f3d1c14bdea7fc3121303662a2e3ce32a7bc1ef3bbd63375a416044df9b2dc59"
+    }
   },
   "models": [
     {
@@ -20,6 +45,10 @@
     {
       "url": "https://huggingface.co/ggml-org/Qwen3-ASR-1.7B-GGUF/resolve/3b2c29585c2180452ccb14d3b6b58127f352400d/mmproj-Qwen3-ASR-1.7B-Q8_0.gguf",
       "sha256": "24eaf9a96fa94fe36ed0c1de68d44cccdb3f2229ee614e5b1b5bab951bc37883"
+    },
+    {
+      "url": "https://github.com/VOICEVOX/voicevox_vvm/releases/download/0.17.1/6.vvm",
+      "sha256": "975d29f225cf605b0e75a0bb66f3f952821b16bbfa49a3a9b96a7688bf21abbe"
     }
   ]
 }

@@ -2,7 +2,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -42,7 +42,11 @@ export async function fetchFile({ url, sha256: expected, unzip }, dir) {
     await mkdir(temp);
     // Windows 標準の tar は zip も開ける。Git Bash の tar は開けないので、場所を指定する
     execFileSync(join(process.env.SystemRoot, "System32", "tar.exe"), ["-xf", path, "-C", temp]);
-    await rename(temp, join(dir, unzip));
+    // 中身が1つのフォルダに入っていたら、そのフォルダを使う。版の入った名前を、呼ぶ側に書かずに済む
+    const [only, ...others] = await readdir(temp, { withFileTypes: true });
+    const nested = only?.isDirectory() && !others.length;
+    await rename(nested ? join(temp, only.name) : temp, join(dir, unzip));
+    if (nested) await rm(temp, { recursive: true });
   }
   console.log(`準備できた: ${name}`);
   return path;

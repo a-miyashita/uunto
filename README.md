@@ -41,7 +41,9 @@
 
 開発と検証は、GPUを積んだ Windows マシンで行います。
 
-必要なもの: Git、Node.js 24以上、Rust、Visual Studio の「C++ によるデスクトップ開発」、VOICEVOX。
+必要なもの: Git、Node.js 24以上、Rust、Visual Studio の「C++ によるデスクトップ開発」。
+
+`experiments/` の一部のスクリプトと `npm run mic-check` には、起動済みの VOICEVOX（CPU モード）も要ります。
 
 ```powershell
 git clone https://github.com/a-miyashita/uunto
@@ -53,19 +55,21 @@ git config core.hooksPath .githooks
 
 ## 動かす
 
-CPU モードの VOICEVOX を起動しておきます。`npm run setup` は初回だけ実行します。
+`npm run setup` は初回だけ実行します。同梱する部品やモデルが替わったときも、もう一度実行します。
 
 ```powershell
 cd app
 npm install
-npm run setup                    # llama.cpp と、LLMと音声認識のモデル（約10.0GB）
+npm run setup                    # llama.cpp、音声合成の部品、CMake、モデル（約10.1GB）
 ```
 
-`app` からアプリを起動します。LLMと音声認識のサーバーは、アプリが起動し、アプリと一緒に終わります。
+`app` からアプリを起動します。ほかに起動しておくものはありません。LLMと音声認識のサーバーは、アプリが起動し、アプリと一緒に終わります。
 
 ```powershell
 npm run tauri dev
 ```
+
+ロボットの声は VOICEVOX:No.7 です。
 
 テストは、画面側が `npm test`、Rust 側が `app/src-tauri` で `cargo test` です。
 

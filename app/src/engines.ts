@@ -9,6 +9,8 @@ export const synthesize = (text: string) => invoke<ArrayBuffer>("synthesize", { 
 export const checkEars = () => invoke<string | null>("check_ears");
 /** WAV を書き起こす。言葉がなければ空 */
 export const transcribe = (wav: ArrayBuffer) => invoke<string>("transcribe", wav);
+/** 声に使っているものの規約 */
+export const notices = () => invoke<{ title: string; text: string }[]>("notices");
 export const cancelReply = () => invoke<void>("cancel_reply");
 
 export function startReply(history: Message[], onEvent: (event: ReplyEvent) => void) {

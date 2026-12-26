@@ -1,8 +1,16 @@
-//! 口（音声合成）の窓口と、VOICEVOX での実装。
+//! 口（音声合成）の窓口と、VOICEVOX CORE での実装。
 
 use crate::config;
 use async_trait::async_trait;
-use std::time::Duration;
+use std::{
+    path::{Path, PathBuf},
+    sync::Arc,
+};
+use tokio::sync::OnceCell;
+use voicevox_core::{
+    StyleId,
+    blocking::{Onnxruntime, OpenJtalk, Synthesizer, VoiceModelFile},
+};
 
 #[async_trait]
 pub trait Mouth: Send + Sync {
@@ -13,64 +21,108 @@ pub trait Mouth: Send + Sync {
     async fn synthesize(&self, text: &str) -> Result<Vec<u8>, String>;
 }
 
-pub struct VoicevoxMouth {
-    http: reqwest::Client,
+type Core = Synthesizer<OpenJtalk>;
+
+/// アプリの中で合成する。計算に時間がかかるので、専用のスレッドで動かす
+pub struct CoreMouth {
+    files: Files,
+    /// 読み込みは、初めて使うときの一度だけ。失敗は残さず、次に使うときにやり直す
+    core: OnceCell<Arc<Core>>,
 }
 
-impl VoicevoxMouth {
-    pub fn new() -> Self {
+#[derive(Clone)]
+struct Files {
+    onnxruntime: PathBuf,
+    dictionary: PathBuf,
+    voice: PathBuf,
+}
+
+impl Files {
+    fn load(&self) -> Result<Core, String> {
+        for file in [&self.onnxruntime, &self.dictionary, &self.voice] {
+            if !file.exists() {
+                let file = file.file_name().unwrap_or_default().to_string_lossy();
+                return Err(format!("声づくりに使う {file} がありません"));
+            }
+        }
+        let load = || -> Result<Core, Box<dyn std::error::Error>> {
+            let onnxruntime = Onnxruntime::load_once()
+                .filename(&self.onnxruntime)
+                .perform()?;
+            let dictionary = self.dictionary.to_str().ok_or("読めない文字がある場所")?;
+            let core = Synthesizer::builder(onnxruntime)
+                .text_analyzer(OpenJtalk::new(dictionary)?)
+                .build()?;
+            core.load_voice_model(&VoiceModelFile::open(&self.voice)?)
+                .perform()?;
+            Ok(core)
+        };
+        load().map_err(|e| format!("声づくりを始められませんでした: {e}"))
+    }
+}
+
+impl CoreMouth {
+    pub fn new(voicevox: &Path, models: &Path) -> Self {
         Self {
-            http: reqwest::Client::builder()
-                // 会話を外に出さないため、HTTP_PROXY などの設定に従わない
-                .no_proxy()
-                .connect_timeout(Duration::from_secs(3))
-                .timeout(Duration::from_secs(30))
-                .build()
-                .expect("HTTPクライアントを作れない"),
+            files: Files {
+                onnxruntime: voicevox.join(Onnxruntime::LIB_RECOMMENDED_UNVERSIONED_FILENAME),
+                dictionary: voicevox.join("dict"),
+                voice: models.join(config::VOICE_MODEL),
+            },
+            core: OnceCell::new(),
         }
     }
 
-    fn post(&self, path: &str) -> reqwest::RequestBuilder {
-        self.http
-            .post(format!("{}{path}", config::VOICEVOX_URL))
-            .query(&[("speaker", config::SPEAKER)])
+    async fn core(&self) -> Result<Arc<Core>, String> {
+        let load = || {
+            let files = self.files.clone();
+            run(move || files.load().map(Arc::new))
+        };
+        self.core.get_or_try_init(load).await.cloned()
     }
 }
 
-async fn send(request: reqwest::RequestBuilder) -> Result<Vec<u8>, String> {
-    let error = |e| format!("VOICEVOX で声を作れませんでした: {e}");
-    let res = request
-        .send()
-        .await
-        .and_then(|r| r.error_for_status())
-        .map_err(error)?;
-    Ok(res.bytes().await.map_err(error)?.to_vec())
+async fn run<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, String> + Send + 'static,
+) -> Result<T, String> {
+    let done = tokio::task::spawn_blocking(work).await;
+    done.map_err(|e| format!("声づくりが止まってしまいました: {e}"))?
 }
 
 #[async_trait]
-impl Mouth for VoicevoxMouth {
+impl Mouth for CoreMouth {
     async fn check(&self) -> Option<String> {
-        let request = self
-            .http
-            .get(format!("{}/version", config::VOICEVOX_URL))
-            .timeout(Duration::from_secs(5));
-        match request.send().await.and_then(|r| r.error_for_status()) {
-            Ok(_) => None,
-            // どちらのモードで動いているかは API から分からないので、案内だけする
-            Err(_) => Some("VOICEVOX を起動してください（CPU モード）".into()),
-        }
+        self.core().await.err()
     }
 
     async fn warm_up(&self) -> Result<(), String> {
-        send(self.post("/initialize_speaker")).await.map(drop)
+        // すぐ後に相づちを作るので、ここでは読み込みだけでよい
+        self.core().await.map(drop)
     }
 
     async fn synthesize(&self, text: &str) -> Result<Vec<u8>, String> {
-        let query = send(self.post("/audio_query").query(&[("text", text)])).await?;
-        let request = self
-            .post("/synthesis")
-            .header("Content-Type", "application/json")
-            .body(query);
-        send(request).await
+        let core = self.core().await?;
+        let text = text.to_owned();
+        run(move || {
+            core.tts(&text, StyleId::new(config::SPEAKER))
+                .perform()
+                .map_err(|e| format!("声を作れませんでした: {e}"))
+        })
+        .await
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn names_the_missing_file() {
+        let mouth = CoreMouth::new(Path::new("no-such-dir"), Path::new("no-such-dir"));
+        let problem = mouth.check().await.unwrap();
+        assert!(
+            problem.contains(Onnxruntime::LIB_RECOMMENDED_UNVERSIONED_FILENAME),
+            "{problem}"
+        );
     }
 }

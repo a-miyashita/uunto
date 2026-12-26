@@ -32,6 +32,7 @@ windows-sys = { version = "0.61", features = [
     "Win32_System_JobObjects",
     "Win32_System_Threading",
 ] }
+voicevox_core = { git = "https://github.com/VOICEVOX/voicevox_core", tag = "0.17.2", version = "0.0.0", features = ["load-onnxruntime"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["macros", "rt"] }

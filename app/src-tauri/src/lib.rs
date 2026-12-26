@@ -7,10 +7,10 @@ mod speech;
 
 use brain::{Brain, BrainEvent, LlamaBrain, Message};
 use ears::{Ears, QwenEars};
-use mouth::{Mouth, VoicevoxMouth};
+use mouth::{CoreMouth, Mouth};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
-use tauri::{App, Manager, State, async_runtime::JoinHandle, ipc};
+use tauri::{App, AppHandle, Manager, State, async_runtime::JoinHandle, ipc};
 
 struct Engines {
     brain: Arc<dyn Brain>,
@@ -25,11 +25,12 @@ impl Engines {
         let paths = app.path();
         // npm run setup（app/scripts/setup.mjs）が置く場所と合わせる
         let llama = paths.resource_dir()?.join("llama");
+        let voicevox = paths.resource_dir()?.join("voicevox");
         let models_dir = paths.app_local_data_dir()?.join("models");
         let logs = paths.app_log_dir()?;
         Ok(Self {
             brain: Arc::new(LlamaBrain::new(&llama, &models_dir, &logs)),
-            mouth: Arc::new(VoicevoxMouth::new()),
+            mouth: Arc::new(CoreMouth::new(&voicevox, &models_dir)),
             ears: Arc::new(QwenEars::new(&llama, &models_dir, &logs)),
             reply: Mutex::new(None),
         })
@@ -134,6 +135,24 @@ async fn transcribe(
     engines.ears.transcribe(wav.clone()).await
 }
 
+#[derive(Serialize)]
+struct Notice {
+    title: &'static str,
+    text: String,
+}
+
+/// 声に使っているものの規約。同梱したファイルから読む
+#[tauri::command]
+fn notices(app: AppHandle) -> Result<Vec<Notice>, String> {
+    let dir = app.path().resource_dir().map_err(|e| e.to_string())?;
+    let read = |(title, file)| {
+        let text = std::fs::read_to_string(dir.join("voicevox/notices").join(file))
+            .map_err(|e| format!("{title}を読めませんでした: {e}"))?;
+        Ok(Notice { title, text })
+    };
+    config::NOTICES.iter().copied().map(read).collect()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -144,7 +163,8 @@ pub fn run() {
             cancel_reply,
             synthesize,
             check_ears,
-            transcribe
+            transcribe,
+            notices
         ])
         .build(tauri::generate_context!())
         .expect("アプリを起動できない");

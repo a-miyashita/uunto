@@ -28,7 +28,8 @@
     "active": true,
     "targets": "all",
     "resources": {
-      "resources/llama/": "llama/"
+      "resources/llama/": "llama/",
+      "resources/voicevox/": "voicevox/"
     },
     "icon": [
       "icons/32x32.png",

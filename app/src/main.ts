@@ -40,6 +40,8 @@ const earStatus = $<HTMLElement>("#ear-status");
 const earToggle = $<HTMLButtonElement>("#ear-toggle");
 const micHint = $<HTMLElement>("#mic");
 const stop = $<HTMLButtonElement>("#stop");
+const credit = $<HTMLButtonElement>("#credit");
+const noticeList = $<HTMLElement>("#notice-list");
 
 const player = new Player();
 let conductor: Conductor<AudioBuffer> | null = null;
@@ -138,6 +140,7 @@ function showPlay(active: boolean) {
   caption.classList.toggle("count", active);
   playBar.hidden = !active;
   earBar.hidden = active;
+  credit.hidden = active;
   playing = active;
   layout();
 }
@@ -233,6 +236,25 @@ earToggle.addEventListener("click", () => {
   useMic = !useMic || earStatus.dataset.status === "failed";
   if (useMic) void openEar();
   else closeEar();
+});
+credit.addEventListener("click", async () => {
+  $<HTMLDialogElement>("#notices").showModal();
+  if (noticeList.childElementCount) return;
+  try {
+    const notices = await engines.notices();
+    noticeList.replaceChildren(
+      ...notices.map(({ title, text }) => {
+        const details = document.createElement("details");
+        details.append(
+          Object.assign(document.createElement("summary"), { textContent: title }),
+          Object.assign(document.createElement("pre"), { textContent: text }),
+        );
+        return details;
+      }),
+    );
+  } catch (error) {
+    noticeList.textContent = describe(error);
+  }
 });
 stop.addEventListener("click", () => conductor?.stopPlay());
 window.addEventListener("keydown", (event) => {
