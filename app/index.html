@@ -57,7 +57,18 @@
         <span id="mic" class="mic"></span>
         <button id="stop" type="button">やめる</button>
       </div>
-      <button id="credit" type="button">こえ: VOICEVOX:No.7（規約）</button>
+      <button id="menu-open" type="button" aria-label="メニュー">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="5.8" />
+          <path d="M19 12L23 12M16.9 16.9L19.8 19.8M12 19L12 23M7.1 16.9L4.2 19.8M5 12L1 12M7.1 7.1L4.2 4.2M12 5L12 1M16.9 7.1L19.8 4.2" />
+        </svg>
+      </button>
+
+      <dialog id="menu">
+        <h2>メニュー</h2>
+        <button id="credit" class="item" type="button">こえについて（VOICEVOX:No.7）</button>
+        <form method="dialog"><button>とじる</button></form>
+      </dialog>
 
       <dialog id="notices">
         <h2>こえについて</h2>

@@ -40,6 +40,7 @@ const earStatus = $<HTMLElement>("#ear-status");
 const earToggle = $<HTMLButtonElement>("#ear-toggle");
 const micHint = $<HTMLElement>("#mic");
 const stop = $<HTMLButtonElement>("#stop");
+const menuOpen = $<HTMLButtonElement>("#menu-open");
 const credit = $<HTMLButtonElement>("#credit");
 const noticeList = $<HTMLElement>("#notice-list");
 
@@ -140,7 +141,7 @@ function showPlay(active: boolean) {
   caption.classList.toggle("count", active);
   playBar.hidden = !active;
   earBar.hidden = active;
-  credit.hidden = active;
+  menuOpen.hidden = active;
   playing = active;
   layout();
 }
@@ -237,6 +238,7 @@ earToggle.addEventListener("click", () => {
   if (useMic) void openEar();
   else closeEar();
 });
+menuOpen.addEventListener("click", () => $<HTMLDialogElement>("#menu").showModal());
 credit.addEventListener("click", async () => {
   $<HTMLDialogElement>("#notices").showModal();
   if (noticeList.childElementCount) return;

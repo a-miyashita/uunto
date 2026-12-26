@@ -180,12 +180,30 @@ input {
   border-radius: 16px;
 }
 
-#credit {
-  padding: 2px 10px;
-  font-size: 13px;
-  font-weight: normal;
-  color: inherit;
+#menu-open {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  padding: 8px;
+  line-height: 0;
   background: none;
+}
+
+#menu-open svg {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 4.4;
+}
+
+.item {
+  display: block;
+  width: 100%;
+  margin-bottom: 20px;
+  text-align: left;
+  color: inherit;
+  background: #e3f1f9;
 }
 
 dialog {
@@ -213,7 +231,7 @@ pre {
   background: #f3f6f8;
 }
 
-button {
+:where(button) {
   padding: 12px 22px;
   font: inherit;
   font-size: 18px;
