@@ -4762,6 +4762,7 @@ dependencies = [
  "tauri-build",
  "tokio",
  "voicevox_core",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
 ]
 

@@ -25,12 +25,25 @@ pub const MIN_P: f64 = 0.0;
 pub const MAX_TOKENS: u32 = 120;
 
 /// 画面に出す規約。題名と、npm run setup が置くファイル
-pub const NOTICES: &[(&str, &str)] = &[
+pub const VOICE_NOTICES: &[(&str, &str)] = &[
     ("VOICEVOX 音声モデルの利用規約", "voice-models.txt"),
     ("VOICEVOX ONNX Runtime の利用規約", "onnxruntime.txt"),
-    ("VOICEVOX CORE のライセンス", "core.txt"),
-    ("Open JTalk の辞書のライセンス", "dictionary.txt"),
 ];
+pub const SOFTWARE_NOTICES: &[(&str, &str)] = &[
+    ("アプリに組み込んだ部品", "app.txt"),
+    ("llama.cpp", "llama.txt"),
+    ("LLVM OpenMP", "openmp.txt"),
+    ("VOICEVOX CORE", "core.txt"),
+    ("Open JTalk", "open-jtalk.txt"),
+    ("Open JTalk の辞書", "dictionary.txt"),
+    (
+        "ONNX Runtime が使っている部品",
+        "onnxruntime-third-party.txt",
+    ),
+];
+
+/// これより専用のGPUメモリが少ないPCでは、案内を出す。頭と耳で約13GB使い、16GBのGPUで確かめた
+pub const GPU_MEMORY: usize = 14 << 30;
 
 /// 聞くのは1つずつで、長くても10秒。使うGPUメモリを減らす
 pub const EARS_ARGS: &[&str] = &[

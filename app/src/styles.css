@@ -179,6 +179,16 @@ main:has(#download:not([hidden])) #face {
   margin: 0 0 8px;
 }
 
+#pc-warning {
+  padding: 8px 14px;
+  background: #ffe3b3;
+  border-radius: 12px;
+}
+
+#pc-warning:empty {
+  display: none;
+}
+
 #models {
   margin: 0 0 12px;
   padding-left: 1.4em;

@@ -3,6 +3,7 @@ mod config;
 mod ears;
 mod models;
 mod mouth;
+mod pc;
 mod sidecar;
 mod speech;
 
@@ -10,7 +11,7 @@ use brain::{Brain, BrainEvent, LlamaBrain, Message};
 use ears::{Ears, QwenEars};
 use models::{DownloadEvent, Kind, Listed, Models};
 use mouth::{CoreMouth, Mouth};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
     sync::{Arc, Mutex, RwLock},
@@ -259,16 +260,33 @@ struct Notice {
     text: String,
 }
 
-/// 声に使っているものの規約。同梱したファイルから読む
+/// 性能が足りないかもしれないPCなら、その案内
 #[tauri::command]
-fn notices(app: AppHandle) -> Result<Vec<Notice>, String> {
+fn check_pc() -> Option<String> {
+    pc::warning()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "lowercase")]
+enum About {
+    Voice,
+    Software,
+}
+
+/// 使っているものの規約とライセンス。同梱したファイルから読む
+#[tauri::command]
+fn notices(about: About, app: AppHandle) -> Result<Vec<Notice>, String> {
     let dir = app.path().resource_dir().map_err(|e| e.to_string())?;
     let read = |(title, file)| {
-        let text = std::fs::read_to_string(dir.join("voicevox/notices").join(file))
+        let text = std::fs::read_to_string(dir.join("notices").join(file))
             .map_err(|e| format!("{title}を読めませんでした: {e}"))?;
         Ok(Notice { title, text })
     };
-    config::NOTICES.iter().copied().map(read).collect()
+    let files = match about {
+        About::Voice => config::VOICE_NOTICES,
+        About::Software => config::SOFTWARE_NOTICES,
+    };
+    files.iter().copied().map(read).collect()
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -283,6 +301,7 @@ pub fn run() {
             check_ears,
             transcribe,
             notices,
+            check_pc,
             list_models,
             download_models,
             cancel_download,

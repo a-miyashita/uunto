@@ -51,7 +51,6 @@ const menuStatus = $<HTMLElement>("#menu-status");
 const selects = { voice: $<HTMLSelectElement>("#voice-select"), brain: $<HTMLSelectElement>("#brain-select") };
 const deleteUnused = $<HTMLButtonElement>("#delete-unused");
 const credit = $<HTMLButtonElement>("#credit");
-const noticeList = $<HTMLElement>("#notice-list");
 
 const downloader = new Downloader();
 const player = new Player();
@@ -195,6 +194,8 @@ async function prepare(greeting = "おはなし、しよう!"): Promise<"ready" 
   caption.textContent = "おきるところだよ……";
   try {
     models = await engines.listModels();
+    const warning = await engines.checkPc();
+    $("#pc-warning").textContent = warning ?? "";
     const missing = models.filter((model) => model.selected && model.missing > 0);
     if (missing.length) {
       caption.textContent = "はじめまして!";
@@ -203,7 +204,7 @@ async function prepare(greeting = "おはなし、しよう!"): Promise<"ready" 
     }
     const problems = await engines.checkEngines();
     if (problems.length) {
-      showProblems(problems);
+      showProblems(warning ? [...problems, warning] : problems);
       return "failed";
     }
     // 耳のモデルの読み込みに時間がかかるので、先に始めておく。使えない理由は openEar で出す
@@ -352,12 +353,14 @@ deleteUnused.addEventListener("click", async () => {
   menuStatus.textContent = await engines.deleteUnused().then(() => "けしました", describe);
   await showMenu().catch(console.error);
 });
-credit.addEventListener("click", async () => {
-  $<HTMLDialogElement>("#notices").showModal();
-  if (noticeList.childElementCount) return;
+/** 規約とライセンスを見せる。長いので、開いたときに一度だけ読む */
+async function showNotices(dialog: string, list: string, about: "voice" | "software") {
+  $<HTMLDialogElement>(dialog).showModal();
+  const box = $<HTMLElement>(list);
+  if (box.childElementCount) return;
   try {
-    const notices = await engines.notices();
-    noticeList.replaceChildren(
+    const notices = await engines.notices(about);
+    box.replaceChildren(
       ...notices.map(({ title, text }) => {
         const details = document.createElement("details");
         details.append(
@@ -368,9 +371,11 @@ credit.addEventListener("click", async () => {
       }),
     );
   } catch (error) {
-    noticeList.textContent = describe(error);
+    box.textContent = describe(error);
   }
-});
+}
+credit.addEventListener("click", () => void showNotices("#notices", "#notice-list", "voice"));
+$("#licenses-open").addEventListener("click", () => void showNotices("#licenses", "#license-list", "software"));
 stop.addEventListener("click", () => conductor?.stopPlay());
 window.addEventListener("keydown", (event) => {
   if (event.key === "Escape") conductor?.stopPlay();

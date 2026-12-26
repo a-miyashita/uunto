@@ -60,7 +60,7 @@ git config core.hooksPath .githooks
 ```powershell
 cd app
 npm install
-npm run setup                    # llama.cpp、音声合成の部品、CMake
+npm run setup                    # llama.cpp、音声合成と Visual C++ の部品、CMake、ライセンスの文
 ```
 
 `app` からアプリを起動します。初めて起動すると、モデル（約10GB）をダウンロードする画面が出ます。`experiments/` のスクリプトも、ここで取得したモデルを使います。ほかに起動しておくものはありません。LLMと音声認識のサーバーは、アプリが起動し、アプリと一緒に終わります。
@@ -70,6 +70,14 @@ npm run tauri dev
 ```
 
 ロボットの声は VOICEVOX:No.7 です。右上の歯車から、VOICEVOX:ずんだもん、VOICEVOX:春日部つむぎ、VOICEVOX:冥鳴ひまり に替えられます。
+
+インストーラーは、次のコマンドで作ります。`app/src-tauri/target/release/bundle/nsis/` にできます。署名はしていません。
+
+```powershell
+npm run tauri build
+```
+
+インストールしたアプリも、開発中のアプリと同じ場所のモデルと設定を使います。アンインストールしても、モデル（約10GB）と設定は残ります。一緒に消すときは、アンインストールの画面で「ダウンロードしたモデル（約10GB）と設定も消す」を選びます。**開発中のアプリのモデルも消えます。**
 
 テストは、画面側が `npm test`、Rust 側が `app/src-tauri` で `cargo test` です。
 

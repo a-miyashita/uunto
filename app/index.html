@@ -45,6 +45,7 @@
 
       <section id="download" hidden>
         <p id="download-about"></p>
+        <p id="pc-warning"></p>
         <ul id="models"></ul>
         <p id="download-status" aria-live="polite"></p>
         <progress id="download-progress" hidden></progress>
@@ -80,6 +81,7 @@
         <label class="setting">かんがえるモデル<select id="brain-select"></select></label>
         <button id="delete-unused" class="item" type="button"></button>
         <button id="credit" class="item" type="button"></button>
+        <button id="licenses-open" class="item" type="button">つかっているソフトのライセンス</button>
         <p id="menu-status" aria-live="polite"></p>
         <form method="dialog"><button>とじる</button></form>
       </dialog>
@@ -92,6 +94,12 @@
           声を使うことをほかの人に許すときは、その人にも守ってもらう必要があります。
         </p>
         <div id="notice-list"></div>
+        <form method="dialog"><button>とじる</button></form>
+      </dialog>
+
+      <dialog id="licenses">
+        <h2>つかっているソフトのライセンス</h2>
+        <div id="license-list"></div>
         <form method="dialog"><button>とじる</button></form>
       </dialog>
     </main>

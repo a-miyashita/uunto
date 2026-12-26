@@ -6,7 +6,7 @@
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1460",
-    "beforeBuildCommand": "npm run build",
+    "beforeBuildCommand": "npm run build && node scripts/licenses.mjs",
     "frontendDist": "../dist"
   },
   "app": {
@@ -26,10 +26,15 @@
   },
   "bundle": {
     "active": true,
-    "targets": "all",
+    "publisher": "uunto",
+    "targets": [
+      "nsis"
+    ],
     "resources": {
       "resources/llama/": "llama/",
-      "resources/voicevox/": "voicevox/"
+      "resources/voicevox/": "voicevox/",
+      "resources/notices/": "notices/",
+      "resources/vcruntime/": "./"
     },
     "icon": [
       "icons/32x32.png",
@@ -37,6 +42,17 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Japanese"
+        ],
+        "customLanguageFiles": {
+          "Japanese": "nsis/Japanese.nsh"
+        }
+      }
+    }
   }
 }
