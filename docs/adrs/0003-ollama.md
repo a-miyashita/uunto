@@ -32,3 +32,7 @@ LLMは Ollama で動かし、HTTP API から呼ぶ。
 
 - [Gemma 4 E4B を Foundry Local で動かした記録](https://github.com/john-rocky/gemma-4-e4b-on-foundry-local)
 - [llama.cpp: Intel Arc での SYCL と Vulkan の速度差](https://github.com/ggml-org/llama.cpp/issues/26010)
+
+## 追記
+
+- 2026-12-26: [0015](0015-llama-server-inside.md) で置き換えた

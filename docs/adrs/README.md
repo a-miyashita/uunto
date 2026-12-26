@@ -6,7 +6,7 @@
 |---|---|---|
 | [0001](0001-local-capable.md) | いつでもローカルだけで動かせる状態を保つ | 提案 |
 | [0002](0002-program-drives-call-and-response.md) | 掛け合いの進行はプログラムが担当する | 承認済 |
-| [0003](0003-ollama.md) | LLMの実行に Ollama を使う | 承認済 |
+| [0003](0003-ollama.md) | LLMの実行に Ollama を使う | 置き換え済（0015） |
 | [0004](0004-show-the-wait.md) | 待ち時間は消すより見せる | 承認済 |
 | [0005](0005-tauri.md) | デスクトップアプリは Tauri 2 で作る | 承認済 |
 | [0006](0006-asr-last.md) | 音声認識は最後につなぐ | 承認済 |
@@ -18,3 +18,6 @@
 | [0012](0012-vanilla-typescript.md) | 画面はフレームワークを使わない TypeScript で作る | 承認済 |
 | [0013](0013-voice-by-loudness.md) | 声の有無は、エコー除去したマイクの音の大きさで見分ける | 承認済 |
 | [0014](0014-qwen3-asr.md) | 音声認識は Qwen3-ASR 1.7B を使い、聞き違えたまま会話を続ける | 承認済 |
+| [0015](0015-llama-server-inside.md) | LLMと音声認識は、アプリが起動する llama.cpp のサーバーで動かす | 承認済 |
+| [0016](0016-voicevox-core.md) | 音声合成は、VOICEVOX CORE をアプリに組み込んで動かす | 承認済 |
+| [0017](0017-download-models.md) | モデルは初回起動時に取得し、設定で切り替えられるようにする | 承認済 |

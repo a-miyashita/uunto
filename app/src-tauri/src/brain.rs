@@ -1,10 +1,13 @@
-//! 頭（LLM）の窓口と、Ollama での実装。
+//! 頭（LLM）の窓口と、llama.cpp で動かす Gemma での実装。
 
-use crate::{config, speech::SentenceSplitter};
+use crate::{config, sidecar::Sidecar, speech::SentenceSplitter};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use std::time::Duration;
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -36,7 +39,7 @@ pub enum BrainEvent {
 
 #[async_trait]
 pub trait Brain: Send + Sync {
-    /// 使えない理由があれば、どうすればよいかを返す
+    /// 使えるようになるまで待つ。使えなければ、理由を返す
     async fn check(&self) -> Option<String>;
     /// 最初の返事が遅れないように、先に読み込んでおく
     async fn warm_up(&self) -> Result<(), String>;
@@ -48,42 +51,51 @@ pub trait Brain: Send + Sync {
     ) -> Result<(), String>;
 }
 
-pub struct OllamaBrain {
+pub struct LlamaBrain {
     http: reqwest::Client,
+    server: Sidecar,
     tools: Value,
 }
 
 #[derive(Deserialize)]
 struct Chunk {
-    error: Option<String>,
-    message: Option<ChunkMessage>,
+    error: Option<Value>,
+    #[serde(default)]
+    choices: Vec<Choice>,
 }
 
 #[derive(Deserialize)]
-struct ChunkMessage {
-    #[serde(default)]
-    content: String,
-    #[serde(default)]
-    tool_calls: Vec<ToolCall>,
+struct Choice {
+    delta: Delta,
 }
 
 #[derive(Deserialize)]
-struct ToolCall {
-    function: ToolFunction,
+struct Delta {
+    content: Option<String>,
+    #[serde(default)]
+    tool_calls: Vec<ToolCallPart>,
+}
+
+/// 遊びの指定のかけら。引数の JSON は、少しずつ文字列で届く
+#[derive(Deserialize)]
+struct ToolCallPart {
+    index: usize,
+    function: ToolFunctionPart,
 }
 
 #[derive(Deserialize)]
-struct ToolFunction {
-    name: String,
-    #[serde(default)]
-    arguments: Value,
+struct ToolFunctionPart {
+    name: Option<String>,
+    arguments: Option<String>,
 }
 
-/// Ollama が1行ずつ送ってくる JSON を、出来事に直す
+/// サーバーが「data: {…}」の形で1行ずつ送ってくる JSON を、出来事に直す
 #[derive(Default)]
 struct ReplyParser {
     buf: Vec<u8>,
     sentences: SentenceSplitter,
+    /// 組み立て中の遊びの指定。名前と、引数の JSON
+    plays: Vec<(String, String)>,
 }
 
 impl ReplyParser {
@@ -102,38 +114,61 @@ impl ReplyParser {
         let line = std::mem::take(&mut self.buf);
         self.line(&line, &mut events)?;
         events.extend(self.sentences.finish());
+        events.extend(self.plays.into_iter().map(|(name, args)| BrainEvent::Play {
+            name,
+            // 途中で切れて読めなくても、遊びは始める。範囲は画面側が補う
+            args: serde_json::from_str(&args).unwrap_or_default(),
+        }));
         Ok(events)
     }
 
     fn line(&mut self, line: &[u8], events: &mut Vec<BrainEvent>) -> Result<(), String> {
-        if line.trim_ascii().is_empty() {
+        // 空の行と、「data:」のほかの行は、読まなくてよい
+        let Some(json) = line.strip_prefix(b"data:").map(<[u8]>::trim_ascii) else {
+            return Ok(());
+        };
+        if json == b"[DONE]" {
             return Ok(());
         }
-        let chunk: Chunk = serde_json::from_slice(line)
-            .map_err(|e| format!("Ollama の返事を読めませんでした: {e}"))?;
+        let chunk: Chunk =
+            serde_json::from_slice(json).map_err(|e| format!("返事を読めませんでした: {e}"))?;
         if let Some(error) = chunk.error {
-            return Err(format!("Ollama: {error}"));
+            let message = error["message"].as_str().map(str::to_owned);
+            let message = message.unwrap_or_else(|| error.to_string());
+            return Err(format!("返事を作れませんでした: {message}"));
         }
-        if let Some(message) = chunk.message {
-            events.extend(self.sentences.push(&message.content));
-            events.extend(message.tool_calls.into_iter().map(|c| BrainEvent::Play {
-                name: c.function.name,
-                args: c.function.arguments,
-            }));
+        for Choice { delta } in chunk.choices {
+            if let Some(content) = delta.content {
+                events.extend(self.sentences.push(&content));
+            }
+            for ToolCallPart { index, function } in delta.tool_calls {
+                if self.plays.len() <= index {
+                    self.plays.resize_with(index + 1, Default::default);
+                }
+                let (name, args) = &mut self.plays[index];
+                name.push_str(&function.name.unwrap_or_default());
+                args.push_str(&function.arguments.unwrap_or_default());
+            }
         }
         Ok(())
     }
 }
 
-/// Ollama に送る形に直す。遊びを始めた発言には、遊びの指定と、終わったことも付ける。
+/// サーバーに送る形に直す。遊びを始めた発言には、遊びの指定と、終わったことも付ける。
 /// 言葉だけを残すと、LLMがまねて、「数えよう」と言うだけで遊びを呼ばなくなる
-fn to_ollama(message: &Message) -> Vec<Value> {
+fn to_api(message: &Message) -> Vec<Value> {
     let mut said = json!({ "role": message.role, "content": message.content });
     let Some(play) = &message.play else {
         return vec![said];
     };
-    said["tool_calls"] = json!([{ "function": { "name": play.name, "arguments": play.args } }]);
-    let result = json!({ "role": "tool", "tool_name": play.name, "content": "おわり" });
+    // 結びつける相手はすぐ次にあるので、同じ番号を使い回してよい
+    const ID: &str = "play";
+    said["tool_calls"] = json!([{
+        "id": ID,
+        "type": "function",
+        "function": { "name": play.name, "arguments": play.args.to_string() },
+    }]);
+    let result = json!({ "role": "tool", "tool_call_id": ID, "content": "おわり" });
     vec![said, result]
 }
 
@@ -150,97 +185,86 @@ fn just_asked_back(history: &[Message]) -> bool {
     })
 }
 
-impl OllamaBrain {
-    pub fn new() -> Self {
+impl LlamaBrain {
+    pub fn new(llama: &Path, [model, draft]: [PathBuf; 2], logs: &Path) -> Self {
+        let path = |path: &Path| path.to_string_lossy().into_owned();
+        let mut args = vec!["-m".into(), path(&model)];
+        args.extend(["--spec-draft-model".into(), path(&draft)]);
+        args.extend(config::BRAIN_ARGS.iter().map(|&arg| arg.into()));
         Self {
+            server: Sidecar::new(
+                "返事づくり",
+                llama.join("llama-server.exe"),
+                vec![model, draft],
+                args,
+                logs.join("brain.log"),
+            ),
             http: reqwest::Client::builder()
                 // 会話を外に出さないため、HTTP_PROXY などの設定に従わない
                 .no_proxy()
                 .connect_timeout(Duration::from_secs(3))
-                // モデルの読み込みで、最初のひとかたまりまで数十秒かかることがある
-                .read_timeout(Duration::from_secs(120))
+                .read_timeout(Duration::from_secs(60))
                 .build()
                 .expect("HTTPクライアントを作れない"),
             tools: serde_json::from_str(config::TOOLS).expect("tools.json が正しくない"),
         }
     }
 
-    async fn chat(&self, history: &[Message], extra: Value) -> Result<reqwest::Response, String> {
+    async fn chat(
+        &self,
+        history: &[Message],
+        max_tokens: u32,
+    ) -> Result<reqwest::Response, String> {
         let mut messages = vec![json!({ "role": "system", "content": config::SYSTEM_PROMPT })];
-        messages.extend(history.iter().flat_map(to_ollama));
+        messages.extend(history.iter().flat_map(to_api));
         if just_asked_back(history) {
             messages.push(json!({ "role": "system", "content": config::AFTER_ASK_BACK }));
         }
-        let mut options = json!({ "num_ctx": config::NUM_CTX, "num_predict": config::MAX_TOKENS });
-        if let (Some(options), Value::Object(extra)) = (options.as_object_mut(), extra) {
-            options.extend(extra);
-        }
+        let server = self.server.endpoint().await?;
         let res = self
             .http
-            .post(format!("{}/api/chat", config::OLLAMA_URL))
+            .post(format!("{}/v1/chat/completions", server.url))
+            .bearer_auth(&server.key)
             .json(&json!({
-                "model": config::MODEL,
-                "think": false,
+                "messages": messages,
                 "tools": self.tools,
                 "stream": true,
-                "keep_alive": config::KEEP_ALIVE,
-                "options": options,
-                "messages": messages,
+                "max_tokens": max_tokens,
+                "chat_template_kwargs": { "enable_thinking": false },
+                "temperature": config::TEMPERATURE,
+                "top_k": config::TOP_K,
+                "top_p": config::TOP_P,
+                "min_p": config::MIN_P,
             }))
             .send()
             .await
-            .map_err(|e| format!("Ollama に接続できませんでした: {e}"))?;
+            .map_err(|e| format!("返事を作れませんでした: {}", e.without_url()))?;
         if !res.status().is_success() {
             let status = res.status();
-            return Err(format!(
-                "Ollama {status}: {}",
-                res.text().await.unwrap_or_default()
-            ));
+            let reason = res.text().await.unwrap_or_default();
+            return Err(format!("返事を作れませんでした（{status}）: {reason}"));
         }
         Ok(res)
     }
 }
 
 #[async_trait]
-impl Brain for OllamaBrain {
+impl Brain for LlamaBrain {
     async fn check(&self) -> Option<String> {
-        #[derive(Deserialize)]
-        struct Tags {
-            models: Vec<Model>,
-        }
-        #[derive(Deserialize)]
-        struct Model {
-            name: String,
-        }
-        let request = self
-            .http
-            .get(format!("{}/api/tags", config::OLLAMA_URL))
-            .timeout(Duration::from_secs(5));
-        let tags = match request.send().await.and_then(|r| r.error_for_status()) {
-            Ok(res) => res.json::<Tags>().await,
-            Err(e) => Err(e),
-        };
-        match tags {
-            Err(_) => Some("Ollama を起動してください".into()),
-            Ok(tags) if !tags.models.iter().any(|m| m.name == config::MODEL) => Some(format!(
-                "「ollama pull {}」を実行してください",
-                config::MODEL
-            )),
-            Ok(_) => None,
-        }
+        self.server.start().await.err()
     }
 
     async fn warm_up(&self) -> Result<(), String> {
-        // 本番と同じ指示文を読ませて、その計算結果も Ollama に残す
+        // 本番と同じ指示文を読ませて、その計算結果をサーバーに残す
         let hello = [Message {
             role: Role::User,
             content: "こんにちは".into(),
             play: None,
         }];
-        let res = self.chat(&hello, json!({ "num_predict": 1 })).await?;
+        let res = self.chat(&hello, 1).await?;
         res.bytes()
             .await
-            .map_err(|e| format!("Ollama の準備に失敗しました: {e}"))?;
+            .map_err(|e| format!("返事づくりの準備に失敗しました: {e}"))?;
         Ok(())
     }
 
@@ -249,12 +273,12 @@ impl Brain for OllamaBrain {
         history: &[Message],
         on_event: &(dyn Fn(BrainEvent) + Send + Sync),
     ) -> Result<(), String> {
-        let mut res = self.chat(history, json!({})).await?;
+        let mut res = self.chat(history, config::MAX_TOKENS).await?;
         let mut parser = ReplyParser::default();
         while let Some(bytes) = res
             .chunk()
             .await
-            .map_err(|e| format!("Ollama の返事が途中で切れました: {e}"))?
+            .map_err(|e| format!("返事が途中で切れました: {}", e.without_url()))?
         {
             parser.push(&bytes)?.into_iter().for_each(on_event);
         }
@@ -282,32 +306,53 @@ mod tests {
         assert!(!just_asked_back(&[user()]));
     }
 
+    fn parse(body: &str, size: usize) -> Result<Vec<BrainEvent>, String> {
+        let mut parser = ReplyParser::default();
+        let mut events = Vec::new();
+        for bytes in body.as_bytes().chunks(size) {
+            events.extend(parser.push(bytes)?);
+        }
+        events.extend(parser.finish()?);
+        Ok(events)
+    }
+
     #[test]
     fn parses_lines_split_in_the_middle_of_a_character() {
         let body = concat!(
-            r#"{"message":{"role":"assistant","content":"わかった!"},"done":false}"#,
-            "\n",
-            r#"{"message":{"role":"assistant","content":"","tool_calls":[{"function":{"name":"count_together","arguments":{"from":3,"to":10}}}]},"done":false}"#,
-            "\n",
-            r#"{"message":{"role":"assistant","content":"せーの"},"done":true}"#,
+            r#"data: {"choices":[{"delta":{"role":"assistant","content":null}}]}"#,
+            "\n\n",
+            r#"data: {"choices":[{"delta":{"content":"わかった!"}}]}"#,
+            "\n\n",
+            r#"data: {"choices":[{"delta":{"content":"せーの"}}]}"#,
+            "\n\n",
+            r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"id":"x","type":"function","function":{"name":"count_together","arguments":"{\"from\":"}}]}}]}"#,
+            "\n\n",
+            r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"arguments":"3,\"to\":10}"}}]}}]}"#,
+            "\n\n",
+            r#"data: {"choices":[{"finish_reason":"tool_calls","delta":{}}]}"#,
+            "\n\ndata: [DONE]\n\n",
         );
-        let mut parser = ReplyParser::default();
-        let mut events = Vec::new();
-        for bytes in body.as_bytes().chunks(7) {
-            events.extend(parser.push(bytes).unwrap());
-        }
-        events.extend(parser.finish().unwrap());
         assert_eq!(
-            events,
+            parse(body, 7).unwrap(),
             [
                 BrainEvent::Sentence("わかった!".into()),
+                BrainEvent::Sentence("せーの".into()),
                 BrainEvent::Play {
                     name: "count_together".into(),
                     args: json!({ "from": 3, "to": 10 })
                 },
-                BrainEvent::Sentence("せーの".into()),
             ]
         );
+    }
+
+    #[test]
+    fn starts_the_play_even_if_its_arguments_are_cut_off() {
+        let body = r#"data: {"choices":[{"delta":{"tool_calls":[{"index":0,"function":{"name":"count_together","arguments":"{\"fr"}}]}}]}"#;
+        let play = BrainEvent::Play {
+            name: "count_together".into(),
+            args: Value::Null,
+        };
+        assert_eq!(parse(body, 1000).unwrap(), [play]);
     }
 
     #[test]
@@ -319,27 +364,31 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(
-            to_ollama(&message),
+            to_api(&message),
             [
                 json!({
                     "role": "assistant",
                     "content": "数えよう!",
-                    "tool_calls": [{ "function": { "name": "count_together", "arguments": { "from": 1, "to": 3 } } }],
+                    "tool_calls": [{
+                        "id": "play",
+                        "type": "function",
+                        "function": { "name": "count_together", "arguments": r#"{"from":1,"to":3}"# },
+                    }],
                 }),
-                json!({ "role": "tool", "tool_name": "count_together", "content": "おわり" }),
+                json!({ "role": "tool", "tool_call_id": "play", "content": "おわり" }),
             ]
         );
         let plain: Message =
             serde_json::from_value(json!({ "role": "user", "content": "わんわん" })).unwrap();
         assert_eq!(
-            to_ollama(&plain),
+            to_api(&plain),
             [json!({ "role": "user", "content": "わんわん" })]
         );
     }
 
     #[test]
     fn reports_an_error_line() {
-        let result = ReplyParser::default().push(b"{\"error\":\"boom\"}\n");
-        assert_eq!(result, Err("Ollama: boom".into()));
+        let result = parse(r#"data: {"error":{"code":500,"message":"boom"}}"#, 1000);
+        assert_eq!(result, Err("返事を作れませんでした: boom".into()));
     }
 }

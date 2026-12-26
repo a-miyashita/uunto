@@ -41,7 +41,9 @@
 
 開発と検証は、GPUを積んだ Windows マシンで行います。
 
-必要なもの: Git、Node.js 24以上、Rust、Visual Studio の「C++ によるデスクトップ開発」、Ollama、VOICEVOX。
+必要なもの: Git、Node.js 24以上、Rust、Visual Studio の「C++ によるデスクトップ開発」。
+
+`experiments/` の一部のスクリプトと `npm run mic-check` には、起動済みの VOICEVOX（CPU モード）も要ります。
 
 ```powershell
 git clone https://github.com/a-miyashita/uunto
@@ -53,21 +55,29 @@ git config core.hooksPath .githooks
 
 ## 動かす
 
-Ollama と、CPU モードの VOICEVOX を起動しておきます。モデルは初回だけ取得します。
+`npm run setup` は初回だけ実行します。同梱する部品が替わったときも、もう一度実行します。
 
 ```powershell
-ollama pull gemma4:12b
-node experiments/setup-asr.mjs   # 音声認識（約4.7GB。比較に使ったモデルも含む）
 cd app
 npm install
-npm run ears                     # 音声認識のサーバー。動かしたままにする
+npm run setup                    # llama.cpp、音声合成と Visual C++ の部品、CMake、ライセンスの文
 ```
 
-別のターミナルで、`app` からアプリを起動します。音声認識のサーバーがなくても、文字では話せます。
+`app` からアプリを起動します。初めて起動すると、モデル（約10GB）をダウンロードする画面が出ます。`experiments/` のスクリプトも、ここで取得したモデルを使います。ほかに起動しておくものはありません。LLMと音声認識のサーバーは、アプリが起動し、アプリと一緒に終わります。
 
 ```powershell
 npm run tauri dev
 ```
+
+ロボットの声は VOICEVOX:No.7 です。右上の歯車から、VOICEVOX:ずんだもん、VOICEVOX:春日部つむぎ、VOICEVOX:冥鳴ひまり に替えられます。
+
+インストーラーは、次のコマンドで作ります。`app/src-tauri/target/release/bundle/nsis/` にできます。署名はしていません。
+
+```powershell
+npm run tauri build
+```
+
+インストールしたアプリも、開発中のアプリと同じ場所のモデルと設定を使います。アンインストールしても、モデル（約10GB）と設定は残ります。一緒に消すときは、アンインストールの画面で「ダウンロードしたモデル（約10GB）と設定も消す」を選びます。**開発中のアプリのモデルも消えます。**
 
 テストは、画面側が `npm test`、Rust 側が `app/src-tauri` で `cargo test` です。
 

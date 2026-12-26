@@ -1,20 +1,60 @@
-//! 替えることのある値は、ここにまとめる。
+//! 替えることのある値は、ここにまとめる。モデルと声の一覧は models.json にある。
 
-pub const OLLAMA_URL: &str = "http://127.0.0.1:11434";
-pub const MODEL: &str = "gemma4:12b";
-pub const NUM_CTX: u32 = 4096;
+/// 検証用の experiments/llm.mjs と合わせる
+pub const BRAIN_ARGS: &[&str] = &[
+    "--spec-type",
+    "draft-mtp",
+    "-c",
+    "4096",
+    "-np",
+    "1",
+    // 小さくすると、使うGPUメモリが減る
+    "-b",
+    "512",
+    "-ub",
+    "512",
+    "--cache-ram",
+    "0",
+];
+/// Ollama が gemma4 に使っていた値。書かないと、llama.cpp が決めた別の値になる
+pub const TEMPERATURE: f64 = 1.0;
+pub const TOP_K: u32 = 64;
+pub const TOP_P: f64 = 0.95;
+pub const MIN_P: f64 = 0.0;
 /// 返事の長さの上限。同じ言葉を繰り返し続けたときに止める。ふだんの返事は1〜2文で、届かない
 pub const MAX_TOKENS: u32 = 120;
-/// モデルをGPUに残しておく時間。外れると、次の返事が読み込みで数十秒待つ。
-/// アプリが開いている間は、画面側（main.ts の KEEP_WARM_MS）がこれより短い間隔で延ばす
-pub const KEEP_ALIVE: &str = "30m";
 
-pub const VOICEVOX_URL: &str = "http://127.0.0.1:50021";
-/// No.7（ノーマル）
-pub const SPEAKER: u32 = 29;
+/// 画面に出す規約。題名と、npm run setup が置くファイル
+pub const VOICE_NOTICES: &[(&str, &str)] = &[
+    ("VOICEVOX 音声モデルの利用規約", "voice-models.txt"),
+    ("VOICEVOX ONNX Runtime の利用規約", "onnxruntime.txt"),
+];
+pub const SOFTWARE_NOTICES: &[(&str, &str)] = &[
+    ("アプリに組み込んだ部品", "app.txt"),
+    ("llama.cpp", "llama.txt"),
+    ("LLVM OpenMP", "openmp.txt"),
+    ("VOICEVOX CORE", "core.txt"),
+    ("Open JTalk", "open-jtalk.txt"),
+    ("Open JTalk の辞書", "dictionary.txt"),
+    (
+        "ONNX Runtime が使っている部品",
+        "onnxruntime-third-party.txt",
+    ),
+];
 
-/// 音声認識（experiments/serve-asr.mjs が起動する。番号はそちらと合わせる）
-pub const EARS_URL: &str = "http://127.0.0.1:18178";
+/// これより専用のGPUメモリが少ないPCでは、案内を出す。頭と耳で約13GB使い、16GBのGPUで確かめた
+pub const GPU_MEMORY: usize = 14 << 30;
+
+/// 聞くのは1つずつで、長くても10秒。使うGPUメモリを減らす
+pub const EARS_ARGS: &[&str] = &[
+    "-np",
+    "1",
+    "-c",
+    "1024",
+    "--no-cache-prompt",
+    "--cache-ram",
+    "0",
+];
 /// 書き起こす長さの上限。同じ音を繰り返し続けたときに止める。10秒の発話なら届かない見込み
 pub const EARS_MAX_TOKENS: u32 = 128;
 

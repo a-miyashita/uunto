@@ -158,11 +158,60 @@ main {
   line-height: 1.7;
 }
 
+/* 文が多いので、小さい窓では画面を下へ送れるようにする */
+main:has(#download:not([hidden])) {
+  height: auto;
+  min-height: 100vh;
+}
+
+main:has(#download:not([hidden])) #face {
+  flex: none;
+  height: max(110px, 100vh - 500px);
+}
+
+#download {
+  width: min(100%, 680px);
+  line-height: 1.6;
+  text-align: center;
+}
+
+#download p {
+  margin: 0 0 8px;
+}
+
+#pc-warning {
+  padding: 8px 14px;
+  background: #ffe3b3;
+  border-radius: 12px;
+}
+
+#pc-warning:empty {
+  display: none;
+}
+
+#models {
+  margin: 0 0 12px;
+  padding-left: 1.4em;
+  text-align: left;
+}
+
+#models small {
+  display: block;
+}
+
+progress {
+  display: block;
+  width: 100%;
+  height: 18px;
+  margin-bottom: 12px;
+  accent-color: var(--edge);
+}
+
 #setup {
   text-align: center;
 }
 
-form {
+#form {
   display: flex;
   gap: 10px;
   width: min(100%, 680px);
@@ -180,7 +229,75 @@ input {
   border-radius: 16px;
 }
 
-button {
+#menu-open {
+  position: fixed;
+  top: 12px;
+  right: 12px;
+  padding: 8px;
+  line-height: 0;
+  background: none;
+}
+
+#menu-open svg {
+  width: 32px;
+  height: 32px;
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 4.4;
+}
+
+.setting {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 20px;
+}
+
+select {
+  width: 100%;
+  padding: 10px 14px;
+  font: inherit;
+  font-size: 18px;
+  color: inherit;
+  background: #fff;
+  border: 3px solid var(--edge);
+  border-radius: 16px;
+}
+
+.item {
+  display: block;
+  width: 100%;
+  margin-bottom: 20px;
+  text-align: left;
+  color: inherit;
+  background: #e3f1f9;
+}
+
+dialog {
+  width: min(92vw, 720px);
+  max-height: 86vh;
+  color: inherit;
+  border: 3px solid var(--edge);
+  border-radius: 16px;
+  line-height: 1.7;
+}
+
+summary {
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+pre {
+  max-height: 40vh;
+  overflow: auto;
+  padding: 12px;
+  font-family: inherit;
+  font-size: 14px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f3f6f8;
+}
+
+:where(button) {
   padding: 12px 22px;
   font: inherit;
   font-size: 18px;
@@ -192,12 +309,12 @@ button {
   cursor: pointer;
 }
 
-:is(input, button):disabled {
+:is(input, button, select):disabled {
   opacity: 0.5;
   cursor: default;
 }
 
-:is(input, button):focus-visible {
+:is(input, button, select):focus-visible {
   outline: 4px solid #ffb84d;
   outline-offset: 2px;
 }

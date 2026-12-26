@@ -1,19 +1,21 @@
 //! 耳（音声認識）の窓口と、llama.cpp で動かす Qwen3-ASR での実装。
 
-use crate::config;
+use crate::{
+    config,
+    sidecar::{Endpoint, Sidecar},
+};
 use async_trait::async_trait;
 use base64::{Engine, prelude::BASE64_STANDARD};
-use reqwest::StatusCode;
 use serde::Deserialize;
 use serde_json::json;
-use std::time::{Duration, Instant};
-
-/// サーバーがモデルを読み込み終わるのを、どれだけ待つか
-const LOADING_LIMIT: Duration = Duration::from_secs(60);
+use std::{
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 #[async_trait]
 pub trait Ears: Send + Sync {
-    /// 使えない理由があれば、どうすればよいかを返す
+    /// 使えるようになるまで待つ。使えなければ、理由を返す
     async fn check(&self) -> Option<String>;
     /// 最初の聞き取りが遅れないように、先に一度動かしておく
     async fn warm_up(&self) -> Result<(), String>;
@@ -23,6 +25,7 @@ pub trait Ears: Send + Sync {
 
 pub struct QwenEars {
     http: reqwest::Client,
+    server: Sidecar,
 }
 
 /// 物音を日本語として書き起こさせると、必ずと言ってよいほどこのどれかになる
@@ -63,8 +66,18 @@ fn silence() -> Vec<u8> {
 }
 
 impl QwenEars {
-    pub fn new() -> Self {
+    pub fn new(llama: &Path, [model, mmproj]: [PathBuf; 2], logs: &Path) -> Self {
+        let path = |path: &Path| path.to_string_lossy().into_owned();
+        let mut args = vec!["-m".into(), path(&model), "--mmproj".into(), path(&mmproj)];
+        args.extend(config::EARS_ARGS.iter().map(|&arg| arg.into()));
         Self {
+            server: Sidecar::new(
+                "声の聞き取り",
+                llama.join("llama-server.exe"),
+                vec![model, mmproj],
+                args,
+                logs.join("ears.log"),
+            ),
             http: reqwest::Client::builder()
                 // 声を外に出さないため、HTTP_PROXY などの設定に従わない
                 .no_proxy()
@@ -76,7 +89,7 @@ impl QwenEars {
     }
 
     /// 言語を決めずに聞かせて、何語と判定するかを見る
-    async fn language(&self, wav: &[u8]) -> Result<String, reqwest::Error> {
+    async fn language(&self, server: &Endpoint, wav: &[u8]) -> Result<String, reqwest::Error> {
         #[derive(Deserialize)]
         struct Reply {
             choices: Vec<Choice>,
@@ -94,7 +107,8 @@ impl QwenEars {
         let audio = json!({ "data": BASE64_STANDARD.encode(wav), "format": "wav" });
         let reply: Reply = self
             .http
-            .post(format!("{}/v1/chat/completions", config::EARS_URL))
+            .post(format!("{}/v1/chat/completions", server.url))
+            .bearer_auth(&server.key)
             .json(&json!({
                 "temperature": 0,
                 // 知りたいのは、最初に出る言語だけ
@@ -112,7 +126,7 @@ impl QwenEars {
         Ok(language.trim().trim_start_matches("language ").into())
     }
 
-    async fn japanese(&self, wav: Vec<u8>) -> Result<String, reqwest::Error> {
+    async fn japanese(&self, server: &Endpoint, wav: Vec<u8>) -> Result<String, reqwest::Error> {
         #[derive(Deserialize)]
         struct Reply {
             text: String,
@@ -125,7 +139,8 @@ impl QwenEars {
             .text("max_tokens", config::EARS_MAX_TOKENS.to_string());
         let request = self
             .http
-            .post(format!("{}/v1/audio/transcriptions", config::EARS_URL))
+            .post(format!("{}/v1/audio/transcriptions", server.url))
+            .bearer_auth(&server.key)
             .multipart(form);
         let reply: Reply = request.send().await?.error_for_status()?.json().await?;
         Ok(reply.text)
@@ -135,30 +150,7 @@ impl QwenEars {
 #[async_trait]
 impl Ears for QwenEars {
     async fn check(&self) -> Option<String> {
-        let started = Instant::now();
-        loop {
-            let request = self
-                .http
-                .get(format!("{}/health", config::EARS_URL))
-                .timeout(Duration::from_secs(5));
-            match request.send().await.map(|r| r.status()) {
-                Ok(status) if status.is_success() => return None,
-                // モデルを読み込んでいる間は 503 を返す
-                Ok(StatusCode::SERVICE_UNAVAILABLE) if started.elapsed() < LOADING_LIMIT => {
-                    tokio::time::sleep(Duration::from_millis(500)).await;
-                }
-                Ok(status) => {
-                    return Some(format!(
-                        "声の聞き取りの準備ができません（{status}）。「npm run ears」の画面を確かめてください"
-                    ));
-                }
-                Err(_) => {
-                    return Some(
-                        "声の聞き取りを使うには、「npm run ears」を実行してください".into(),
-                    );
-                }
-            }
-        }
+        self.server.start().await.err()
     }
 
     async fn warm_up(&self) -> Result<(), String> {
@@ -166,9 +158,12 @@ impl Ears for QwenEars {
     }
 
     async fn transcribe(&self, wav: Vec<u8>) -> Result<String, String> {
-        let (language, text) =
-            futures_util::try_join!(self.language(&wav), self.japanese(wav.clone()))
-                .map_err(|e| format!("声を聞き取れませんでした: {e}"))?;
+        let server = self.server.endpoint().await?;
+        let (language, text) = futures_util::try_join!(
+            self.language(&server, &wav),
+            self.japanese(&server, wav.clone())
+        )
+        .map_err(|e| format!("声を聞き取れませんでした: {}", e.without_url()))?;
         Ok(keep_words(&language, &text))
     }
 }

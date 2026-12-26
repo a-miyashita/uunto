@@ -10,7 +10,7 @@
     "test": "node --test --test-timeout=5000 \"src/**/*.test.ts\" \"experiments/**/*.test.ts\"",
     "tauri": "tauri",
     "mic-check": "tauri dev --config src-tauri/mic-check.conf.json",
-    "ears": "node ../experiments/serve-asr.mjs",
+    "setup": "node scripts/setup.mjs",
     "record": "tauri dev --config src-tauri/record.conf.json"
   },
   "dependencies": {

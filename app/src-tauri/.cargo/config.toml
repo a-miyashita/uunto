@@ -1,0 +1,3 @@
+# VOICEVOX CORE の中の Open JTalk をビルドするのに使う。npm run setup が取得する
+[env]
+CMAKE = { value = "downloads/cmake/bin/cmake.exe", relative = true }

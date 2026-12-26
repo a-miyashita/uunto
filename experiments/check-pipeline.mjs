@@ -1,25 +1,24 @@
 // LLMの返事を流しながら、文ができるたびに声を合成し、話しかけてから最初の声ができるまでの時間を測る。
 // LLMと音声合成を同じマシンで同時に動かしたときの速さを見るためのもの。
-// 使い方: node experiments/check-pipeline.mjs [--model gemma4:12b] [--speaker 29] [--rounds 2]
-//         [--utterances experiments/utterances.json] [--ollama http://127.0.0.1:11434] [--voicevox http://127.0.0.1:50021]
+// 使い方: node experiments/check-pipeline.mjs [--gguf ファイル] [--draft ファイル] [--speaker 29] [--rounds 2]
+//         [--utterances experiments/utterances.json] [--voicevox http://127.0.0.1:50021]
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { chat, DRAFT, MODEL, startLlama } from "./llm.mjs";
 
 const { values: opt } = parseArgs({
   options: {
-    model: { type: "string", default: "gemma4:12b" },
+    gguf: { type: "string", default: MODEL },
+    draft: { type: "string", default: DRAFT },
     speaker: { type: "string", default: "29" },
     rounds: { type: "string", default: "2" },
     utterances: { type: "string" },
-    ctx: { type: "string", default: "4096" },
-    ollama: { type: "string", default: "http://127.0.0.1:11434" },
     voicevox: { type: "string", default: "http://127.0.0.1:50021" },
   },
 });
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 const system = await read("../prompts/robot.md");
-const tools = JSON.parse(await read("../prompts/tools.json"));
 const utterances = JSON.parse(opt.utterances ? await readFile(opt.utterances, "utf8") : await read("./utterances.json"));
 
 const now = () => performance.now() / 1000;
@@ -51,51 +50,28 @@ async function synthesize(text) {
 
 // 返事を流し、文ができるたびに onSentence を呼ぶ
 async function reply(text, onSentence) {
-  const res = await call(opt.ollama, "/api/chat", {
-    method: "POST",
-    body: JSON.stringify({
-      model: opt.model,
-      think: false,
-      tools,
-      stream: true,
-      keep_alive: "30m",
-      options: { num_ctx: Number(opt.ctx) },
-      messages: [
-        { role: "system", content: system },
-        { role: "user", content: text },
-      ],
-    }),
-  });
-  let all = "";
   let rest = "";
-  const plays = [];
-  const handle = (line) => {
-    if (!line.trim()) return;
-    const chunk = JSON.parse(line);
-    if (chunk.error) throw new Error(chunk.error);
-    for (const c of chunk.message?.tool_calls ?? []) plays.push(c.function);
-    rest += chunk.message?.content ?? "";
-    let m;
-    while ((m = /^[\s\S]*?[。!?！？]+/.exec(rest))) {
-      const s = m[0].trim();
-      rest = rest.slice(m[0].length);
-      if (s) onSentence(s);
-    }
-    all += chunk.message?.content ?? "";
-  };
-  const decoder = new TextDecoder();
-  let buf = "";
-  for await (const bytes of res.body) {
-    buf += decoder.decode(bytes, { stream: true });
-    const lines = buf.split("\n");
-    buf = lines.pop();
-    lines.forEach(handle);
-  }
-  handle(buf);
+  const result = await chat({
+    url: server.url,
+    messages: [
+      { role: "system", content: system },
+      { role: "user", content: text },
+    ],
+    onText: (part) => {
+      rest += part;
+      let m;
+      while ((m = /^[\s\S]*?[。!?！？]+/.exec(rest))) {
+        const s = m[0].trim();
+        rest = rest.slice(m[0].length);
+        if (s) onSentence(s);
+      }
+    },
+  });
   if (rest.trim()) onSentence(rest.trim());
-  return { text: all.trim(), plays };
+  return result;
 }
 
+const server = await startLlama({ model: opt.gguf, draft: opt.draft });
 try {
   console.log("温めています……");
   await call(opt.voicevox, `/initialize_speaker?speaker=${opt.speaker}`, { method: "POST" });
@@ -158,6 +134,8 @@ try {
   await writeFile(new URL(name, dir), JSON.stringify({ opt, alone, results }, null, 2));
   console.log(`全文: experiments/results/${name}`);
 } catch (e) {
-  console.error(e.cause?.code === "ECONNREFUSED" ? `接続できません。Ollama と VOICEVOX を起動してください。(${e.message})` : e.message);
+  console.error(e.cause?.code === "ECONNREFUSED" ? `接続できません。VOICEVOX を起動してください。(${e.message})` : e.message);
   process.exitCode = 1;
+} finally {
+  server.stop();
 }

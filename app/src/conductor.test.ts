@@ -202,3 +202,28 @@ test("LLMに送る履歴は、直近の10発言まで", async () => {
   assert.equal(t.histories.at(-1)!.length, 10);
   assert.equal(t.histories.at(-1)!.at(-1)!.content, "11");
 });
+
+test("やめて黙ると、届いた返事も遊びも続けず、会話は覚えている", async () => {
+  const t = setup();
+  const first = t.conductor.hear("ひとつめ");
+  await tick();
+  await t.emit({ type: "sentence", text: "はなした。" });
+  await t.end();
+  t.conductor.quit();
+  await first;
+  const quiet = t.log.length;
+  await t.emit({ type: "sentence", text: "おくれてきた。" });
+  await t.emit({ type: "done" });
+  assert.equal(t.log.length, quiet);
+
+  const second = t.conductor.hear("5まで");
+  await tick();
+  assert.equal(t.histories[1].length, 3);
+  await t.emit({ type: "play", name: "count_together", args: { from: 1, to: 5 } });
+  await t.emit({ type: "done" });
+  await t.end();
+  assert.ok(t.log.includes("遊び始め"));
+  t.conductor.quit();
+  await second;
+  assert.equal(t.log.at(-1), "遊び終わり");
+});

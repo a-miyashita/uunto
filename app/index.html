@@ -43,6 +43,17 @@
         <button id="retry" type="button">もう一度確かめる</button>
       </section>
 
+      <section id="download" hidden>
+        <p id="download-about"></p>
+        <p id="pc-warning"></p>
+        <ul id="models"></ul>
+        <p id="download-status" aria-live="polite"></p>
+        <progress id="download-progress" hidden></progress>
+        <button id="download-start" type="button"></button>
+        <button id="download-cancel" type="button" hidden>やめる</button>
+        <button id="download-back" type="button" hidden>もどる</button>
+      </section>
+
       <form id="form">
         <input id="text" autocomplete="off" aria-label="ロボットに話すこと" placeholder="おはなししてね" disabled />
         <button id="send" type="submit" disabled>おくる</button>
@@ -57,6 +68,40 @@
         <span id="mic" class="mic"></span>
         <button id="stop" type="button">やめる</button>
       </div>
+      <button id="menu-open" type="button" aria-label="メニュー">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="12" r="5.8" />
+          <path d="M19 12L23 12M16.9 16.9L19.8 19.8M12 19L12 23M7.1 16.9L4.2 19.8M5 12L1 12M7.1 7.1L4.2 4.2M12 5L12 1M16.9 7.1L19.8 4.2" />
+        </svg>
+      </button>
+
+      <dialog id="menu">
+        <h2>メニュー</h2>
+        <label class="setting">ロボットのこえ<select id="voice-select"></select></label>
+        <label class="setting">かんがえるモデル<select id="brain-select"></select></label>
+        <button id="delete-unused" class="item" type="button"></button>
+        <button id="credit" class="item" type="button"></button>
+        <button id="licenses-open" class="item" type="button">つかっているソフトのライセンス</button>
+        <p id="menu-status" aria-live="polite"></p>
+        <form method="dialog"><button>とじる</button></form>
+      </dialog>
+
+      <dialog id="notices">
+        <h2>こえについて</h2>
+        <p>
+          このロボットの声は、<strong id="credit-name"></strong> です。
+          声を録音などで使うときは、下の規約と、この声の利用規約（<span id="credit-terms"></span>）を守ってください。
+          声を使うことをほかの人に許すときは、その人にも守ってもらう必要があります。
+        </p>
+        <div id="notice-list"></div>
+        <form method="dialog"><button>とじる</button></form>
+      </dialog>
+
+      <dialog id="licenses">
+        <h2>つかっているソフトのライセンス</h2>
+        <div id="license-list"></div>
+        <form method="dialog"><button>とじる</button></form>
+      </dialog>
     </main>
   </body>
 </html>
