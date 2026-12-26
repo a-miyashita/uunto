@@ -7,7 +7,7 @@ const TEMPO = { waitMs: 2000, gapMs: 200, maxVoiceMs: 4000 };
 const SAY_MS = 500;
 
 /** 決めた時刻に声を出しながら数え、数を言い始めた時刻を返す */
-async function play(numbers: number[], voices: [start: number, end: number][], abortAt?: number, readyMs = 0) {
+async function play(numbers: number[], voices: [start: number, end: number, lateMs?: number][], abortAt?: number, readyMs = 0) {
   let now = 0;
   const timers: { at: number; run: () => void }[] = [];
   const at = (time: number, run: () => void) => timers.push({ at: time, run });
@@ -19,11 +19,11 @@ async function play(numbers: number[], voices: [start: number, end: number][], a
   const said: [n: number, at: number][] = [];
   let listening = false;
   const voice = {
-    listen(onStart: () => void, onEnd: () => void) {
+    listen(onStart: () => void, onEnd: (agoMs?: number) => void) {
       listening = true;
-      for (const [start, end] of voices) {
+      for (const [start, end, lateMs = 0] of voices) {
         at(start, onStart);
-        at(end, onEnd);
+        at(end + lateMs, () => onEnd(lateMs));
       }
       return () => (listening = false);
     },
@@ -79,6 +79,18 @@ test("「せーの!」の間に出て続いている声は、最初の数の声�
 
 test("「せーの!」の間に終わった声は、数えない", async () => {
   const { said } = await play([1, 2], [[100, 500]], undefined, 600);
+  assert.deepEqual(said, [[1, 600], [2, 3300]]);
+});
+
+test("終わりに気づくのが遅れても、間は実際に終わったときから数える", async () => {
+  // 遅れが間より短い、長い、ロボットの声に重なって終わった
+  assert.deepEqual((await play([1, 2], [[800, 1200, 100]])).said, [[1, 0], [2, 1400]]);
+  assert.deepEqual((await play([1, 2], [[800, 1200, 250]])).said, [[1, 0], [2, 1450]]);
+  assert.deepEqual((await play([1, 2], [[100, 400, 250]])).said, [[1, 0], [2, 700]]);
+});
+
+test("「せーの!」の間に終わった声は、終わりに気づくのが数え始めた後でも、数えない", async () => {
+  const { said } = await play([1, 2], [[100, 500, 250]], undefined, 600);
   assert.deepEqual(said, [[1, 600], [2, 3300]]);
 });
 

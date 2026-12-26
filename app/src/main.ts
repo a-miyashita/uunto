@@ -1,13 +1,23 @@
+import { anyVoice } from "./any-voice.ts";
 import { Conductor, FIXED_TEXTS, type Spoken, type State } from "./conductor.ts";
 import { realClock } from "./count.ts";
 import * as engines from "./engines.ts";
 import { keyVoice } from "./key-voice.ts";
+import { type MicStatus, micVoice } from "./mic-voice.ts";
+import { openMic } from "./mic.ts";
 import { Player } from "./player.ts";
 
 const FILLERS = ["うーんと……", "えーっとね……", "んーとね……"];
 
 /** モデルがGPUから外れないように読み込み直す間隔。config.rs の KEEP_ALIVE（30分）より短くする */
 const KEEP_WARM_MS = 20 * 60 * 1000;
+
+const MIC_HINTS: Record<MicStatus, string> = {
+  off: "",
+  opening: "マイクをよういしているよ",
+  on: "マイクできいているよ",
+  failed: "マイクがつかえないので、スペースキーをおしているあいだが、こえのかわり",
+};
 
 const $ = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
 const face = $<SVGSVGElement>("#face");
@@ -20,6 +30,7 @@ const form = $<HTMLFormElement>("#form");
 const input = $<HTMLInputElement>("#text");
 const send = $<HTMLButtonElement>("#send");
 const playBar = $<HTMLElement>("#play");
+const micHint = $<HTMLElement>("#mic");
 const stop = $<HTMLButtonElement>("#stop");
 
 const player = new Player();
@@ -66,6 +77,11 @@ function showPlay(active: boolean) {
   if (!active) input.focus();
 }
 
+function showMic(status: MicStatus) {
+  micHint.dataset.status = status;
+  micHint.textContent = MIC_HINTS[status];
+}
+
 function showProblems(problems: string[]) {
   setReady(false);
   setFace("sleeping");
@@ -102,7 +118,9 @@ async function prepare() {
           onSpeak: (text) => (caption.textContent = text),
           onPlay: showPlay,
           onError: (error) => void recover(error),
-          voice: keyVoice((speaking) => face.toggleAttribute("data-hearing", speaking)),
+          voice: anyVoice([keyVoice(), micVoice(() => openMic(true), showMic)], (speaking) =>
+            face.toggleAttribute("data-hearing", speaking),
+          ),
           clock: realClock,
         },
         fillers,

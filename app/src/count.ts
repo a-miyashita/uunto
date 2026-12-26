@@ -11,8 +11,11 @@ export const TEMPO = {
 };
 
 export interface VoiceSource {
-  /** 声の始まりと終わりを知らせる。戻り値を呼ぶと、やめる */
-  listen(onStart: () => void, onEnd: () => void): () => void;
+  /**
+   * 声の始まりと終わりを知らせる。戻り値を呼ぶと、やめる。
+   * 終わりに気づくのが遅れるときは、実際に終わったのが何ミリ秒前かを添える
+   */
+  listen(onStart: () => void, onEnd: (agoMs?: number) => void): () => void;
 }
 
 export interface Clock {
@@ -61,20 +64,24 @@ export async function countTogether(numbers: number[], deps: CountDeps, signal: 
   let speaking = false;
   let startedAt = 0;
   let heard = false;
+  let endedAt = 0;
+  let countFrom = Infinity;
   let wake = () => {};
 
   const sleep = (ms: number) =>
     Promise.race([clock.sleep(ms), new Promise<void>((resolve) => (wake = resolve))]);
 
-  /** 声が終わるか、待つ時間が過ぎるまで待つ */
-  const waitForVoice = async () => {
+  /** 声が終わるか、待つ時間が過ぎるまで待つ。次の数までの間を、いつから数えるかを返す */
+  const waitForVoice = async (): Promise<number> => {
     const saidAt = clock.now();
     while (!signal.aborted && (speaking || !heard)) {
       const limit = speaking ? startedAt + tempo.maxVoiceMs : saidAt + tempo.waitMs;
       const left = limit - clock.now();
-      if (left <= 0) return;
+      if (left <= 0) return clock.now();
       await sleep(left);
     }
+    // 終わりに気づくのが遅れた分は、間に含める
+    return Math.max(saidAt, endedAt);
   };
 
   const onAbort = () => wake();
@@ -86,9 +93,10 @@ export async function countTogether(numbers: number[], deps: CountDeps, signal: 
       startedAt = clock.now();
       wake();
     },
-    () => {
+    (agoMs = 0) => {
+      endedAt = clock.now() - agoMs;
       // 長すぎて打ち切った声の終わりは、次の数の声として扱わない
-      if (speaking) heard = true;
+      if (speaking && endedAt >= countFrom) heard = true;
       speaking = false;
       wake();
     },
@@ -96,15 +104,15 @@ export async function countTogether(numbers: number[], deps: CountDeps, signal: 
   try {
     await deps.ready();
     // 「せーの!」の間に終わった声は数えない。続いている声は、最初の数を先に言い始めたものとして数える
-    heard = false;
+    countFrom = clock.now();
     for (const n of numbers) {
       if (signal.aborted) return false;
       await deps.say(n);
       if (signal.aborted) return false;
       deps.onWait();
-      await waitForVoice();
+      const from = await waitForVoice();
       speaking = heard = false;
-      const until = clock.now() + tempo.gapMs;
+      const until = from + tempo.gapMs;
       while (!signal.aborted && clock.now() < until) await sleep(until - clock.now());
     }
     return !signal.aborted;
