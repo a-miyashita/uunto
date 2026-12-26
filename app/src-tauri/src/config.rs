@@ -61,4 +61,10 @@ pub const EARS_MAX_TOKENS: u32 = 128;
 pub const SYSTEM_PROMPT: &str = include_str!("../../../prompts/robot.md");
 /// 聞き返した次の返事にだけ足す指示
 pub const AFTER_ASK_BACK: &str = include_str!("../../../prompts/after-ask-back.md");
+/// 相手のことが決まっているときに、SYSTEM_PROMPT の後ろに足す
+pub const PARTNER: &str = include_str!("../../../prompts/partner.md");
+/// 名前を聞いた答えから、名前を読み取る指示
+pub const READ_NAME: &str = include_str!("../../../prompts/read-name.md");
+/// 読み取った名前の長さの上限。これより長ければ、名前ではなく話とみなす
+pub const MAX_NAME: usize = 12;
 pub const TOOLS: &str = include_str!("../../../prompts/tools.json");

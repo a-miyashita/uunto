@@ -69,6 +69,8 @@ npm run setup                    # llama.cpp、音声合成と Visual C++ の部
 npm run tauri dev
 ```
 
+初めて話すときは、ロボットが名前を聞きます。名前の呼び方と年齢は、右上の歯車からも変えられます。このPCの中にだけ保存します。
+
 ロボットの声は VOICEVOX:No.7 です。右上の歯車から、VOICEVOX:ずんだもん、VOICEVOX:春日部つむぎ、VOICEVOX:冥鳴ひまり に替えられます。
 
 インストーラーは、次のコマンドで作ります。`app/src-tauri/target/release/bundle/nsis/` にできます。署名はしていません。

@@ -86,6 +86,30 @@ export class Conductor<Clip> {
     this.deps.onPlay(false);
   }
 
+  /** 話す相手が替わったとき。前の相手との会話を忘れる */
+  forget() {
+    this.quit();
+    this.history = [];
+  }
+
+  /** 自分から声をかける。話しかけられたら、やめて答える */
+  async greet(text: string): Promise<void> {
+    const { deps } = this;
+    const turn = ++this.turn;
+    const alive = () => turn === this.turn;
+    try {
+      const clip = await deps.synthesize(text);
+      if (!alive()) return;
+      deps.onSpeak(text);
+      deps.onState("talking");
+      await deps.play(clip);
+    } catch (error) {
+      if (alive()) deps.onError(error);
+      return;
+    }
+    if (alive()) deps.onState("idle");
+  }
+
   /** 発言を受け取る。話している途中なら、やめて新しい発言に答える */
   async hear(text: string): Promise<void> {
     const { deps } = this;

@@ -203,6 +203,32 @@ test("LLMに送る履歴は、直近の10発言まで", async () => {
   assert.equal(t.histories.at(-1)!.at(-1)!.content, "11");
 });
 
+test("声をかけてから待機に移り、途中で話しかけられたら答える", async () => {
+  const t = setup();
+  const first = t.conductor.greet("おはよう!");
+  await tick();
+  assert.deepEqual(t.log, ["talking", "play おはよう!"]);
+  await t.end();
+  await first;
+  assert.equal(t.log.at(-1), "idle");
+  const second = t.conductor.greet("おはよう!");
+  await tick();
+  void t.conductor.hear("わんわん");
+  await second;
+  await tick();
+  assert.deepEqual(t.log.slice(-2), ["thinking", "play うーんと"]);
+});
+
+test("相手が替わったら、前の会話をLLMに送らない", async () => {
+  const t = setup();
+  void t.conductor.hear("ひとつめ");
+  await tick();
+  t.conductor.forget();
+  void t.conductor.hear("ふたつめ");
+  await tick();
+  assert.deepEqual(t.histories.at(-1), [{ role: "user", content: "ふたつめ" }]);
+});
+
 test("やめて黙ると、届いた返事も遊びも続けず、会話は覚えている", async () => {
   const t = setup();
   const first = t.conductor.hear("ひとつめ");

@@ -252,6 +252,21 @@ input {
   margin-bottom: 20px;
 }
 
+#profile {
+  margin-bottom: 20px;
+  padding-bottom: 20px;
+  border-bottom: 3px solid #e3f1f9;
+}
+
+#profile p {
+  margin: 0 0 12px;
+}
+
+#profile input {
+  padding: 10px 14px;
+  font-size: 18px;
+}
+
 select {
   width: 100%;
   padding: 10px 14px;

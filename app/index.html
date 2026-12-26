@@ -77,6 +77,13 @@
 
       <dialog id="menu">
         <h2>メニュー</h2>
+        <form id="profile">
+          <label class="setting">なまえのよびかた<input id="call" maxlength="20" autocomplete="off" placeholder="はるとくん" /></label>
+          <label class="setting">ねんれい（なくてもよい）<input id="age" type="number" min="1" max="120" /></label>
+          <p>ひらがなで書くと、正しく読めます。なまえを空にすると、ロボットがもういちど聞きます。</p>
+          <button type="submit">おぼえる</button>
+          <span id="profile-status" aria-live="polite"></span>
+        </form>
         <label class="setting">ロボットのこえ<select id="voice-select"></select></label>
         <label class="setting">かんがえるモデル<select id="brain-select"></select></label>
         <button id="delete-unused" class="item" type="button"></button>

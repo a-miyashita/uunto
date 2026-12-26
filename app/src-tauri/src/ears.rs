@@ -19,8 +19,9 @@ pub trait Ears: Send + Sync {
     async fn check(&self) -> Option<String>;
     /// 最初の聞き取りが遅れないように、先に一度動かしておく
     async fn warm_up(&self) -> Result<(), String>;
-    /// WAV の言葉を書き起こす。言葉がなければ空を返す
-    async fn transcribe(&self, wav: Vec<u8>) -> Result<String, String>;
+    /// WAV の言葉を書き起こす。言葉がなければ空を返す。
+    /// yes_or_no は、「うん」「はい」のような答えを待っているとき
+    async fn transcribe(&self, wav: Vec<u8>, yes_or_no: bool) -> Result<String, String>;
 }
 
 pub struct QwenEars {
@@ -32,11 +33,13 @@ pub struct QwenEars {
 const NOISE_WORDS: [&str; 4] = ["はい", "うん", "ん", "え"];
 
 /// language は、言語を決めずに聞かせたときの判定（"None" は、言葉がない）。
-/// 幼児の日本語は、ほかの言語と判定されることが多いので、それだけでは捨てない
-fn keep_words(language: &str, text: &str) -> String {
+/// 幼児の日本語は、ほかの言語と判定されることが多いので、それだけでは捨てない。
+/// 「うん」「はい」という答えを待っているときは、物音との取り違えより、答えを捨てるほうが困る
+fn keep_words(language: &str, text: &str, yes_or_no: bool) -> String {
     let words = text.trim();
     let bare = words.trim_matches(|c: char| !c.is_alphanumeric());
-    let noise = language == "None" || (language != "Japanese" && NOISE_WORDS.contains(&bare));
+    let noise =
+        language == "None" || (!yes_or_no && language != "Japanese" && NOISE_WORDS.contains(&bare));
     if noise || bare.is_empty() {
         String::new()
     } else {
@@ -154,17 +157,17 @@ impl Ears for QwenEars {
     }
 
     async fn warm_up(&self) -> Result<(), String> {
-        self.transcribe(silence()).await.map(drop)
+        self.transcribe(silence(), false).await.map(drop)
     }
 
-    async fn transcribe(&self, wav: Vec<u8>) -> Result<String, String> {
+    async fn transcribe(&self, wav: Vec<u8>, yes_or_no: bool) -> Result<String, String> {
         let server = self.server.endpoint().await?;
         let (language, text) = futures_util::try_join!(
             self.language(&server, &wav),
             self.japanese(&server, wav.clone())
         )
         .map_err(|e| format!("声を聞き取れませんでした: {}", e.without_url()))?;
-        Ok(keep_words(&language, &text))
+        Ok(keep_words(&language, &text, yes_or_no))
     }
 }
 
@@ -174,10 +177,15 @@ mod tests {
 
     #[test]
     fn drops_noise_but_keeps_words_heard_as_another_language() {
-        assert_eq!(keep_words("None", "はい。"), "");
-        assert_eq!(keep_words("Chinese", "うん。"), "");
-        assert_eq!(keep_words("Japanese", "。"), "");
-        assert_eq!(keep_words("Japanese", "はい。"), "はい。");
-        assert_eq!(keep_words("Chinese", "ワンワンいた。"), "ワンワンいた。");
+        assert_eq!(keep_words("None", "はい。", false), "");
+        assert_eq!(keep_words("Chinese", "うん。", false), "");
+        assert_eq!(keep_words("Japanese", "。", false), "");
+        assert_eq!(keep_words("Japanese", "はい。", false), "はい。");
+        assert_eq!(
+            keep_words("Chinese", "ワンワンいた。", false),
+            "ワンワンいた。"
+        );
+        assert_eq!(keep_words("Chinese", "うん。", true), "うん。");
+        assert_eq!(keep_words("None", "うん。", true), "");
     }
 }

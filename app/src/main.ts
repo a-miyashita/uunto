@@ -1,10 +1,13 @@
 import { anyVoice } from "./any-voice.ts";
+import { readable } from "./call.ts";
 import { Conductor, FIXED_TEXTS, type Spoken, type State } from "./conductor.ts";
 import { realClock } from "./count.ts";
 import { gigabytes } from "./amount.ts";
 import { Ear, EAR_SAMPLE_RATE, type EarStatus } from "./ears.ts";
 import { Downloader } from "./downloader.ts";
 import * as engines from "./engines.ts";
+import { greetingAt } from "./greeting.ts";
+import { Introduction } from "./introduction.ts";
 import { keyVoice } from "./key-voice.ts";
 import { type MicStatus, micVoice } from "./mic-voice.ts";
 import { openMic } from "./mic.ts";
@@ -51,6 +54,10 @@ const menuStatus = $<HTMLElement>("#menu-status");
 const selects = { voice: $<HTMLSelectElement>("#voice-select"), brain: $<HTMLSelectElement>("#brain-select") };
 const deleteUnused = $<HTMLButtonElement>("#delete-unused");
 const credit = $<HTMLButtonElement>("#credit");
+const profileForm = $<HTMLFormElement>("#profile");
+const profileStatus = $<HTMLElement>("#profile-status");
+const callInput = $<HTMLInputElement>("#call");
+const ageInput = $<HTMLInputElement>("#age");
 
 const downloader = new Downloader();
 const player = new Player();
@@ -58,6 +65,8 @@ let conductor: Conductor<AudioBuffer> | null = null;
 /** 相づちの声。声を替えたら作り直す */
 const fillers: Spoken<AudioBuffer>[] = [];
 let models: engines.Model[] = [];
+/** 話す相手。名前を聞くまで、ふだんの会話は始めない */
+let profile: engines.Profile = { call: "", age: null };
 /** 準備の最中か。この間は、モデルを替えられない */
 let preparing = false;
 /** 声で話すか、文字で話すか。文字のときは、遊びでもマイクを開かない */
@@ -68,7 +77,8 @@ let ready = false;
 /** 声を聞こうとした回ごとに増やす。準備を待つ間に、やめることがあるため */
 let earAttempt = 0;
 
-const synthesize = async (text: string) => player.decode(await engines.synthesize(text));
+const synthesize = async (text: string, calls = [profile.call]) =>
+  player.decode(await engines.synthesize(readable(text, calls)));
 
 const fixedClips = new Map<string, Promise<AudioBuffer>>();
 /** 決まった声は一度だけ作り、使い回す */
@@ -95,14 +105,39 @@ function moveMouth() {
   requestAnimationFrame(moveMouth);
 }
 
+const introduction = new Introduction<AudioBuffer>(
+  {
+    readName: engines.readName,
+    save: async (call) => {
+      profile = await engines.saveProfile({ ...profile, call });
+      // 相手のことを足した指示文を、次の発言までに読ませておく
+      engines.warmUp().catch(console.error);
+    },
+    synthesize,
+    play: (clip) => player.play(clip),
+    stop: () => player.stop(),
+    onState: (state) => ready && setFace(state),
+    onSpeak: (text) => (caption.textContent = text),
+    onError: (error) => void recover(error),
+  },
+  fillers,
+);
+
+function hear(text: string) {
+  if (!profile.call) return void introduction.hear(text);
+  // 名前を覚えた後のあいさつを、まだ話していることがある
+  introduction.quit();
+  void conductor?.hear(text);
+}
+
 const ear = new Ear({
   open: () => openMic(true, EAR_SAMPLE_RATE),
-  transcribe: engines.transcribe,
+  transcribe: (wav) => engines.transcribe(wav, !profile.call && introduction.wantsYesOrNo),
   listening: () => ready && face.dataset.state === "idle",
   onHeard: (text) => {
     // 聞き違えたときに、そばの大人が事情を分かるように見せる
     showEar("on", `「${text}」ってきこえたよ`);
-    void conductor?.hear(text);
+    hear(text);
   },
   onStatus: (status) => showEar(status),
   onError: (error) => {
@@ -171,6 +206,7 @@ function showMic(status: MicStatus) {
 }
 
 function showProblems(problems: string[]) {
+  introduction.quit();
   closeEar();
   setReady(false);
   setFace("sleeping");
@@ -185,7 +221,7 @@ function showProblems(problems: string[]) {
  * 頭と口が使えるか確かめ、読み込みと相づちの合成を済ませる。
  * モデルが足りないときと、使えないときは、その画面を出す
  */
-async function prepare(greeting = "おはなし、しよう!"): Promise<"ready" | "missing" | "failed"> {
+async function prepare(notice?: string): Promise<"ready" | "missing" | "failed"> {
   preparing = true;
   setReady(false);
   setup.hidden = true;
@@ -193,6 +229,7 @@ async function prepare(greeting = "おはなし、しよう!"): Promise<"ready" 
   setFace("sleeping");
   caption.textContent = "おきるところだよ……";
   try {
+    profile = await engines.getProfile();
     models = await engines.listModels();
     const warning = await engines.checkPc();
     $("#pc-warning").textContent = warning ?? "";
@@ -236,10 +273,9 @@ async function prepare(greeting = "おはなし、しよう!"): Promise<"ready" 
       },
       fillers,
     );
-    setFace("idle");
-    caption.textContent = greeting;
     setReady(true);
     if (useMic) void openEar();
+    wake(notice);
     return "ready";
   } catch (error) {
     showProblems([describe(error)]);
@@ -249,9 +285,21 @@ async function prepare(greeting = "おはなし、しよう!"): Promise<"ready" 
   }
 }
 
+/**
+ * 声をかけて起きる。話し始めるまでは眠った顔のままなので、この声が、起きた合図になる。
+ * 名前を知らなければ、名前を聞く。notice があれば、声をかけずに見せる
+ */
+function wake(notice?: string) {
+  if (!profile.call) return void introduction.start();
+  if (!notice) return void conductor?.greet(`${profile.call}、${greetingAt(new Date().getHours())}`);
+  setFace("idle");
+  caption.textContent = notice;
+}
+
 /** 替えたいモデルがなければ取得し、そろってから替える */
 function switchModel(model: engines.Model) {
   menu.close();
+  introduction.quit();
   conductor?.quit();
   closeEar();
   setReady(false);
@@ -328,7 +376,7 @@ form.addEventListener("submit", (event) => {
   const text = input.value.trim();
   if (!text || !conductor) return;
   input.value = "";
-  void conductor.hear(text);
+  hear(text);
 });
 earToggle.addEventListener("click", () => {
   // 声が使えなくて文字にしていたときは、もう一度声を試す
@@ -338,9 +386,32 @@ earToggle.addEventListener("click", () => {
 });
 menuOpen.addEventListener("click", async () => {
   menuStatus.textContent = "";
+  profileStatus.textContent = "";
+  callInput.value = profile.call;
+  ageInput.value = String(profile.age ?? "");
   await showMenu().catch((error) => (menuStatus.textContent = describe(error)));
   // 待つ間に、遊びが始まることがある
   if (!playing) menu.showModal();
+});
+profileForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const before = profile;
+  try {
+    profile = await engines.saveProfile({ call: callInput.value, age: ageInput.value ? Number(ageInput.value) : null });
+  } catch (error) {
+    profileStatus.textContent = describe(error);
+    return;
+  }
+  profileStatus.textContent = "おぼえたよ";
+  // 準備の途中なら、終わったときに新しい相手で始まる
+  if (!ready) return;
+  engines.warmUp().catch(console.error);
+  if (profile.call === before.call && profile.call) return;
+  introduction.quit();
+  conductor?.forget();
+  if (profile.call) return void conductor?.greet(`${profile.call}、よろしくね!`);
+  menu.close();
+  void introduction.start();
 });
 for (const select of Object.values(selects)) {
   select.addEventListener("change", () => {

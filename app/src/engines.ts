@@ -1,6 +1,10 @@
 // Rust 側の頭と口を呼ぶ窓口
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Message, ReplyEvent } from "./conductor.ts";
+import type { HeardName } from "./introduction.ts";
+
+/** 話す相手。call は「はるとくん」のような呼び方で、空ならまだ聞いていない */
+export type Profile = { call: string; age: number | null };
 
 export type Model = {
   id: string;
@@ -40,8 +44,14 @@ export const warmUp = () => invoke<void>("warm_up");
 export const synthesize = (text: string) => invoke<ArrayBuffer>("synthesize", { text });
 /** 声の聞き取りを確かめ、準備する。使えなければ理由、使えれば null */
 export const checkEars = () => invoke<string | null>("check_ears");
-/** WAV を書き起こす。言葉がなければ空 */
-export const transcribe = (wav: ArrayBuffer) => invoke<string>("transcribe", wav);
+/** WAV を書き起こす。言葉がなければ空。yesOrNo は、「うん」「はい」のような答えを待っているとき */
+export const transcribe = (wav: ArrayBuffer, yesOrNo: boolean) =>
+  invoke<string>("transcribe", wav, { headers: yesOrNo ? { "x-yes-or-no": "1" } : {} });
+export const getProfile = () => invoke<Profile>("get_profile");
+/** 整えて保存し、保存したものを返す */
+export const saveProfile = (profile: Profile) => invoke<Profile>("save_profile", { profile });
+/** 名前を聞いた答えから、名前を読み取る */
+export const readName = (answer: string) => invoke<HeardName>("read_name", { answer });
 /** 使っているものの規約とライセンス */
 export const notices = (about: "voice" | "software") => invoke<{ title: string; text: string }[]>("notices", { about });
 /** 性能が足りないかもしれないPCなら案内、足りていれば null */

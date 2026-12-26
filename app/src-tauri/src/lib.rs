@@ -4,13 +4,16 @@ mod ears;
 mod models;
 mod mouth;
 mod pc;
+mod profile;
 mod sidecar;
 mod speech;
+mod store;
 
-use brain::{Brain, BrainEvent, LlamaBrain, Message};
+use brain::{Brain, BrainEvent, HeardName, LlamaBrain, Message};
 use ears::{Ears, QwenEars};
 use models::{DownloadEvent, Kind, Listed, Models};
 use mouth::{CoreMouth, Mouth};
+use profile::{Profile, ProfileStore};
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
@@ -117,10 +120,13 @@ async fn check_engines(engines: State<'_, Engines>) -> Result<Vec<String>, Strin
 
 /// 最初の返事と声が遅れないように、先に読み込む
 #[tauri::command]
-async fn warm_up(engines: State<'_, Engines>) -> Result<(), String> {
+async fn warm_up(
+    engines: State<'_, Engines>,
+    profiles: State<'_, ProfileStore>,
+) -> Result<(), String> {
     let (brain, mouth) = (engines.brain(), engines.mouth());
     mouth.warm_up().await?;
-    brain.warm_up().await
+    brain.warm_up(&profiles.get()).await
 }
 
 /// 返事を作り始める。前の返事が残っていれば止める
@@ -129,12 +135,16 @@ fn start_reply(
     history: Vec<Message>,
     channel: ipc::Channel<ReplyEvent>,
     engines: State<'_, Engines>,
+    profiles: State<'_, ProfileStore>,
 ) {
     let brain = engines.brain();
+    let partner = profiles.get();
     let task = tauri::async_runtime::spawn(async move {
         // 画面が閉じていれば送れないが、することはない
         let send = |event: ReplyEvent| drop(channel.send(event));
-        let result = brain.reply(&history, &|event| send(event.into())).await;
+        let result = brain
+            .reply(&partner, &history, &|event| send(event.into()))
+            .await;
         send(match result {
             Ok(()) => ReplyEvent::Done,
             Err(message) => ReplyEvent::Error { message },
@@ -158,6 +168,25 @@ async fn synthesize(text: String, engines: State<'_, Engines>) -> Result<ipc::Re
     mouth.synthesize(&text).await.map(ipc::Response::new)
 }
 
+/// 話す相手のプロフィール。call が空なら、まだ名前を聞いていない
+#[tauri::command]
+fn get_profile(profiles: State<'_, ProfileStore>) -> Profile {
+    profiles.get()
+}
+
+/// 整えて保存し、保存したものを返す。次の返事から使う
+#[tauri::command]
+fn save_profile(profile: Profile, profiles: State<'_, ProfileStore>) -> Result<Profile, String> {
+    profiles.save(profile)
+}
+
+/// 名前を聞いた答えから、名前を読み取る
+#[tauri::command]
+async fn read_name(answer: String, engines: State<'_, Engines>) -> Result<HeardName, String> {
+    let brain = engines.brain();
+    brain.read_name(&answer).await
+}
+
 /// 声の聞き取りを確かめ、準備する。使えなければ理由を返す。使えなくても、文字では話せる
 #[tauri::command]
 async fn check_ears(engines: State<'_, Engines>) -> Result<Option<String>, String> {
@@ -167,7 +196,8 @@ async fn check_ears(engines: State<'_, Engines>) -> Result<Option<String>, Strin
     })
 }
 
-/// WAV を書き起こす。言葉がなければ空を返す
+/// WAV を書き起こす。言葉がなければ空を返す。
+/// 本文は WAV だけなので、「うん」「はい」を待っていることは、ヘッダーで受け取る
 #[tauri::command]
 async fn transcribe(
     request: ipc::Request<'_>,
@@ -176,7 +206,8 @@ async fn transcribe(
     let ipc::InvokeBody::Raw(wav) = request.body() else {
         return Err("WAV が届いていない".into());
     };
-    engines.ears.transcribe(wav.clone()).await
+    let yes_or_no = request.headers().contains_key("x-yes-or-no");
+    engines.ears.transcribe(wav.clone(), yes_or_no).await
 }
 
 struct Downloads {
@@ -300,6 +331,9 @@ pub fn run() {
             synthesize,
             check_ears,
             transcribe,
+            get_profile,
+            save_profile,
+            read_name,
             notices,
             check_pc,
             list_models,
@@ -322,6 +356,9 @@ fn setup(app: &App) -> tauri::Result<()> {
         paths.app_local_data_dir()?.join("models"),
         paths.app_config_dir()?.join("settings.json"),
     );
+    app.manage(ProfileStore::new(
+        paths.app_config_dir()?.join("profile.json"),
+    ));
     app.manage(Engines::new(app, &models)?);
     app.manage(Downloads {
         models: Arc::new(models),
