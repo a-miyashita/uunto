@@ -8,6 +8,7 @@ const tick = () => new Promise((resolve) => setImmediate(resolve));
 function setup(t: TestContext, { echoCancellation = true, transcribe = async () => "わんわん" } = {}) {
   t.mock.method(console, "error", () => {});
   const log: string[] = [];
+  const hearing: boolean[] = [];
   const state = { listening: true, closed: 0, transcribed: 0 };
   let send: (samples: Float32Array) => void = () => {};
   let lose = () => {};
@@ -23,13 +24,14 @@ function setup(t: TestContext, { echoCancellation = true, transcribe = async () 
     transcribe: () => (state.transcribed++, transcribe()),
     listening: () => state.listening,
     onHeard: (text) => log.push(`聞こえた ${text}`),
+    onHearing: (value) => hearing.push(value),
     onStatus: (status) => log.push(status),
     onError: () => log.push("聞き取りに失敗"),
   });
   const play = (ms: number, db: number) => {
     for (let t = 0; t < ms; t += 20) send(new Float32Array(EAR_SAMPLE_RATE / 50).fill(10 ** (db / 20)));
   };
-  return { ear, log, state, quiet: (ms: number) => play(ms, -66), voice: (ms: number) => play(ms, -30), lose: () => lose() };
+  return { ear, log, hearing, state, quiet: (ms: number) => play(ms, -66), voice: (ms: number) => play(ms, -30), lose: () => lose() };
 }
 
 test("話しかけられたら、聞き取った言葉を1回だけ渡す", async (t) => {
@@ -86,6 +88,47 @@ test("ロボットが話している間に声を出しても、少し空けた�
   await tick();
   assert.equal(log.at(-1), "聞こえた わんわん");
   assert.equal(state.transcribed, 1);
+});
+
+test("声が出ている間だけ知らせる。話し終わりを待たずに止まる", async (t) => {
+  const { ear, hearing, quiet, voice } = setup(t);
+  await ear.open();
+  quiet(2000);
+  assert.deepEqual(hearing, []);
+  voice(500);
+  assert.deepEqual(hearing, [true]);
+  quiet(200);
+  assert.deepEqual(hearing, [true]);
+  quiet(200);
+  assert.deepEqual(hearing, [true, false]);
+  // 言いよどんでから続けた声にも反応する
+  voice(300);
+  assert.deepEqual(hearing, [true, false, true]);
+});
+
+test("聞かない間と、その間に始まった声は、出ていると知らせない", async (t) => {
+  const { ear, hearing, state, quiet, voice } = setup(t);
+  await ear.open();
+  quiet(2000);
+  state.listening = false;
+  voice(300);
+  state.listening = true;
+  voice(300);
+  assert.deepEqual(hearing, []);
+  quiet(1000);
+  voice(300);
+  state.listening = false;
+  voice(20);
+  assert.deepEqual(hearing, [true, false]);
+});
+
+test("声の途中でマイクを閉じたら、止まったと知らせる", async (t) => {
+  const { ear, hearing, quiet, voice } = setup(t);
+  await ear.open();
+  quiet(2000);
+  voice(300);
+  ear.close();
+  assert.deepEqual(hearing, [true, false]);
 });
 
 test("聞き取りに失敗したら知らせる。マイクは開いたままにする", async (t) => {

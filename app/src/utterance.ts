@@ -33,6 +33,11 @@ export class UtteranceCutter {
     this.frameSize = (sampleRate * FRAME_MS) / 1000;
   }
 
+  /** いま、使う声が出ているか */
+  get hearing(): boolean {
+    return this.detector.hearing;
+  }
+
   /** いま溜めている発話と、その続きの声を捨てる。周りの静かさは覚えておく */
   reset() {
     this.frames = [];

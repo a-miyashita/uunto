@@ -15,6 +15,8 @@ export interface EarDeps {
   /** いま話しかけてよいか。考えている間、話している間、遊びの間は聞かない */
   listening(): boolean;
   onHeard(text: string): void;
+  /** 聞いてよい間に、声が出始めたか、止まった */
+  onHearing(hearing: boolean): void;
   onStatus(status: EarStatus): void;
   /** 聞き取りに失敗した。マイクは開いたまま */
   onError(error: unknown): void;
@@ -25,6 +27,7 @@ export class Ear {
   private mic: Mic | null = null;
   /** 開いた回ごとに増やす。閉じた後に届いたものを捨てるため */
   private session = 0;
+  private hearing = false;
 
   constructor(deps: EarDeps) {
     this.deps = deps;
@@ -62,6 +65,7 @@ export class Ear {
             words.catch(() => {});
           } else void this.finish(words, session);
         }
+        this.setHearing(listening && cutter.hearing);
       });
       if (session === this.session) deps.onStatus("on");
     } catch (error) {
@@ -73,7 +77,14 @@ export class Ear {
     this.session++;
     this.mic?.close();
     this.mic = null;
+    this.setHearing(false);
     this.deps.onStatus("off");
+  }
+
+  private setHearing(hearing: boolean) {
+    if (hearing === this.hearing) return;
+    this.hearing = hearing;
+    this.deps.onHearing(hearing);
   }
 
   private async finish(words: Promise<string>, session: number) {

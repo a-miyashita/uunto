@@ -99,6 +99,9 @@ function setFace(state: State | "sleeping") {
   if (state === "talking" && !wasTalking) requestAnimationFrame(moveMouth);
 }
 
+/** 声が聞こえている間、アンテナのランプの色を変える */
+const showHearing = (hearing: boolean) => face.toggleAttribute("data-hearing", hearing);
+
 function moveMouth() {
   if (face.dataset.state !== "talking") return;
   mouth.setAttribute("ry", String(4 + player.level() * 28));
@@ -139,6 +142,7 @@ const ear = new Ear({
     showEar("on", `「${text}」ってきこえたよ`);
     hear(text);
   },
+  onHearing: showHearing,
   onStatus: (status) => showEar(status),
   onError: (error) => {
     console.error(error);
@@ -266,9 +270,7 @@ async function prepare(notice?: string): Promise<"ready" | "missing" | "failed">
         onSpeak: (text) => (caption.textContent = text),
         onPlay: showPlay,
         onError: (error) => void recover(error),
-        voice: anyVoice([keyVoice(), micVoice(openPlayMic, showMic)], (speaking) =>
-          face.toggleAttribute("data-hearing", speaking),
-        ),
+        voice: anyVoice([keyVoice(), micVoice(openPlayMic, showMic)], showHearing),
         clock: realClock,
       },
       fillers,
