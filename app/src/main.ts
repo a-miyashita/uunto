@@ -1,11 +1,12 @@
 import { anyVoice } from "./any-voice.ts";
 import { readable } from "./call.ts";
-import { Conductor, FIXED_TEXTS, type Spoken, type State } from "./conductor.ts";
+import { Conductor, FIXED_TEXTS, type Spoken } from "./conductor.ts";
 import { realClock } from "./count.ts";
 import { gigabytes } from "./amount.ts";
 import { Ear, EAR_SAMPLE_RATE, type EarStatus } from "./ears.ts";
 import { Downloader } from "./downloader.ts";
 import * as engines from "./engines.ts";
+import { Face } from "./face.ts";
 import { greetingAt } from "./greeting.ts";
 import { Introduction } from "./introduction.ts";
 import { keyVoice } from "./key-voice.ts";
@@ -30,11 +31,9 @@ const EAR_HINTS: Record<EarStatus, string> = {
 };
 
 const FIRST_DOWNLOAD =
-  "はじめる前に、ロボットを動かすデータをダウンロードします。大人の人が操作してください。会話や声を外へ送ることはありません。";
+  "はじめる前に、おはなしに使うデータをダウンロードします。大人の人が操作してください。会話や声を外へ送ることはありません。";
 
 const $ = <T extends Element>(selector: string) => document.querySelector<T>(selector)!;
-const face = $<SVGSVGElement>("#face");
-const mouth = $<SVGEllipseElement>("#mouth");
 const caption = $<HTMLElement>("#caption");
 const setup = $<HTMLElement>("#setup");
 const problemList = $<HTMLElement>("#problems");
@@ -51,7 +50,8 @@ const stop = $<HTMLButtonElement>("#stop");
 const menuOpen = $<HTMLButtonElement>("#menu-open");
 const menu = $<HTMLDialogElement>("#menu");
 const menuStatus = $<HTMLElement>("#menu-status");
-const selects = { voice: $<HTMLSelectElement>("#voice-select"), brain: $<HTMLSelectElement>("#brain-select") };
+const avatarSelect = $<HTMLSelectElement>("#avatar-select");
+const brainSelect = $<HTMLSelectElement>("#brain-select");
 const deleteUnused = $<HTMLButtonElement>("#delete-unused");
 const credit = $<HTMLButtonElement>("#credit");
 const profileForm = $<HTMLFormElement>("#profile");
@@ -61,13 +61,15 @@ const ageInput = $<HTMLInputElement>("#age");
 
 const downloader = new Downloader();
 const player = new Player();
+const face = new Face($("#face"), () => player.level());
 let conductor: Conductor<AudioBuffer> | null = null;
-/** 相づちの声。声を替えたら作り直す */
+/** 相づちの声。アバターを替えたら作り直す */
 const fillers: Spoken<AudioBuffer>[] = [];
 let models: engines.Model[] = [];
+let avatars: engines.Avatar[] = [];
 /** 話す相手。名前を聞くまで、ふだんの会話は始めない */
 let profile: engines.Profile = { call: "", age: null };
-/** 準備の最中か。この間は、モデルを替えられない */
+/** 準備の最中か。この間は、アバターもモデルも替えられない */
 let preparing = false;
 /** 声で話すか、文字で話すか。文字のときは、遊びでもマイクを開かない */
 let useMic = true;
@@ -93,20 +95,8 @@ function fixed(text: string): Promise<AudioBuffer> {
   return clip;
 }
 
-function setFace(state: State | "sleeping") {
-  const wasTalking = face.dataset.state === "talking";
-  face.dataset.state = state;
-  if (state === "talking" && !wasTalking) requestAnimationFrame(moveMouth);
-}
-
-/** 声が聞こえている間、アンテナのランプの色を変える */
-const showHearing = (hearing: boolean) => face.toggleAttribute("data-hearing", hearing);
-
-function moveMouth() {
-  if (face.dataset.state !== "talking") return;
-  mouth.setAttribute("ry", String(4 + player.level() * 28));
-  requestAnimationFrame(moveMouth);
-}
+/** 声が聞こえていることを、顔で見せる */
+const showHearing = (hearing: boolean) => face.hearing(hearing);
 
 const introduction = new Introduction<AudioBuffer>(
   {
@@ -119,7 +109,7 @@ const introduction = new Introduction<AudioBuffer>(
     synthesize,
     play: (clip) => player.play(clip),
     stop: () => player.stop(),
-    onState: (state) => ready && setFace(state),
+    onState: (state) => ready && face.show(state),
     onSpeak: (text) => (caption.textContent = text),
     onError: (error) => void recover(error),
   },
@@ -136,7 +126,7 @@ function hear(text: string) {
 const ear = new Ear({
   open: () => openMic(true, EAR_SAMPLE_RATE),
   transcribe: (wav) => engines.transcribe(wav, !profile.call && introduction.wantsYesOrNo),
-  listening: () => ready && face.dataset.state === "idle",
+  listening: () => ready && face.state === "idle",
   onHeard: (text) => {
     // 聞き違えたときに、そばの大人が事情を分かるように見せる
     showEar("on", `「${text}」ってきこえたよ`);
@@ -213,7 +203,7 @@ function showProblems(problems: string[]) {
   introduction.quit();
   closeEar();
   setReady(false);
-  setFace("sleeping");
+  face.show("sleeping");
   caption.textContent = "まだおきられないみたい";
   problemList.replaceChildren(
     ...problems.map((text) => Object.assign(document.createElement("li"), { textContent: text })),
@@ -230,11 +220,13 @@ async function prepare(notice?: string): Promise<"ready" | "missing" | "failed">
   setReady(false);
   setup.hidden = true;
   downloader.hide();
-  setFace("sleeping");
+  face.show("sleeping");
   caption.textContent = "おきるところだよ……";
   try {
     profile = await engines.getProfile();
     models = await engines.listModels();
+    avatars = await engines.listAvatars();
+    face.wear(avatars.find(({ selected }) => selected)!.id);
     const warning = await engines.checkPc();
     $("#pc-warning").textContent = warning ?? "";
     const missing = models.filter((model) => model.selected && model.missing > 0);
@@ -266,7 +258,7 @@ async function prepare(notice?: string): Promise<"ready" | "missing" | "failed">
         play: (clip) => player.play(clip),
         stop: () => player.stop(),
         // 失敗の後始末をしている間は、待機の顔に戻さない
-        onState: (state) => ready && setFace(state),
+        onState: (state) => ready && face.show(state),
         onSpeak: (text) => (caption.textContent = text),
         onPlay: showPlay,
         onError: (error) => void recover(error),
@@ -294,64 +286,89 @@ async function prepare(notice?: string): Promise<"ready" | "missing" | "failed">
 function wake(notice?: string) {
   if (!profile.call) return void introduction.start();
   if (!notice) return void conductor?.greet(`${profile.call}、${greetingAt(new Date().getHours())}`);
-  setFace("idle");
+  face.show("idle");
   caption.textContent = notice;
 }
 
-/** 替えたいモデルがなければ取得し、そろってから替える */
-function switchModel(model: engines.Model) {
+/** アバターかモデル。model は、替えるのに要るもの */
+type Choice = { label: string; model: engines.Model; select: () => Promise<void> };
+
+function avatarChoice(avatar: engines.Avatar): Choice {
+  const select = async () => {
+    await engines.selectAvatar(avatar.id);
+    // 声も相手も替わるので、前の声と会話は残さない
+    fixedClips.clear();
+    fillers.length = 0;
+    conductor?.forget();
+  };
+  return { label: avatar.label, model: models.find(({ id }) => id === avatar.voice)!, select };
+}
+
+const brainChoice = (model: engines.Model): Choice => ({
+  label: model.label,
+  model,
+  select: () => engines.selectModel(model.id),
+});
+
+/** 要るモデルがなければ取得し、そろってから替える */
+function switchTo(next: Choice, before: Choice) {
   menu.close();
   introduction.quit();
   conductor?.quit();
   closeEar();
   setReady(false);
   setup.hidden = true;
-  setFace("sleeping");
-  if (!model.missing) return void applyModel(model);
+  face.show("sleeping");
+  if (!next.model.missing) return void apply(next, before);
   caption.textContent = "あたらしいデータをもらってくるね";
-  const about = `「${model.label}」のデータをダウンロードします。大人の人が操作してください。`;
+  const about = `「${next.label}」のデータをダウンロードします。大人の人が操作してください。`;
   downloader.show(
-    [model],
+    [next.model],
     about,
-    () => void applyModel(model),
+    () => void apply(next, before),
     () => void prepare(),
   );
 }
 
-/** モデルを替える。使えなければ、前のものに戻す */
-async function applyModel(model: engines.Model) {
-  const before = models.find(({ kind, selected }) => kind === model.kind && selected);
-  const select = async (id: string) => {
-    preparing = true;
-    await engines.selectModel(id);
-    if (model.kind !== "voice") return;
-    fixedClips.clear();
-    fillers.length = 0;
-  };
+/** 替える。使えなければ、前のものに戻す */
+async function apply(next: Choice, before: Choice) {
   try {
-    await select(model.id);
-    if ((await prepare()) !== "failed" || !before) return;
-    await select(before.id);
-    await prepare(`${model.label}はつかえなかったから、${before.label}にもどしたよ`);
+    preparing = true;
+    await next.select();
+    if ((await prepare()) !== "failed") return;
+    preparing = true;
+    await before.select();
+    await prepare(`${next.label}はつかえなかったから、${before.label}にもどしたよ`);
   } catch (error) {
     preparing = false;
     showProblems([describe(error)]);
   }
 }
 
+/** 一覧を選択肢にする。1つしかなければ、替えられない */
+function showChoices(select: HTMLSelectElement, list: { id: string; selected: boolean }[], choices: Choice[]) {
+  select.replaceChildren(
+    ...list.map(({ id, selected }, i) => {
+      const { label, model } = choices[i];
+      const text = model.missing ? `${label}（ダウンロード ${gigabytes(model.missing)}）` : label;
+      return new Option(text, id, selected, selected);
+    }),
+  );
+  const locked = preparing || downloader.running;
+  select.disabled = locked || list.length < 2;
+  select.onchange = () => {
+    const before = choices[list.findIndex(({ selected }) => selected)];
+    if (!preparing && !downloader.running) switchTo(choices[select.selectedIndex], before);
+  };
+}
+
 async function showMenu() {
   models = await engines.listModels();
+  avatars = await engines.listAvatars();
   const locked = preparing || downloader.running;
-  for (const kind of ["voice", "brain"] as const) {
-    const choices = models.filter((model) => model.kind === kind);
-    selects[kind].replaceChildren(
-      ...choices.map(({ id, label, missing, selected }) => {
-        const text = missing ? `${label}（ダウンロード ${gigabytes(missing)}）` : label;
-        return new Option(text, id, selected, selected);
-      }),
-    );
-    selects[kind].disabled = locked || choices.length < 2;
-  }
+  const brains = models.filter(({ kind }) => kind === "brain");
+  showChoices(avatarSelect, avatars, avatars.map(avatarChoice));
+  showChoices(brainSelect, brains, brains.map(brainChoice));
   const unused = await engines.unusedSize();
   deleteUnused.hidden = locked || !unused;
   deleteUnused.textContent = `つかっていないデータをけす（${gigabytes(unused)}）`;
@@ -368,7 +385,7 @@ async function recover(error: unknown) {
   console.error(error);
   closeEar();
   setReady(false);
-  setFace("thinking");
+  face.show("thinking");
   const problems = await engines.checkEngines().catch(() => []);
   showProblems(problems.length ? problems : [describe(error)]);
 }
@@ -415,12 +432,6 @@ profileForm.addEventListener("submit", async (event) => {
   menu.close();
   void introduction.start();
 });
-for (const select of Object.values(selects)) {
-  select.addEventListener("change", () => {
-    const model = models.find(({ id }) => id === select.value);
-    if (model && !preparing && !downloader.running) switchModel(model);
-  });
-}
 deleteUnused.addEventListener("click", async () => {
   if (!confirm("つかっていないデータを消します。また使うときは、ダウンロードし直します。")) return;
   menuStatus.textContent = await engines.deleteUnused().then(() => "けしました", describe);

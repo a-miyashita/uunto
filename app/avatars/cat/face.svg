@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 340" role="img" aria-label="ねこの顔">
+  <g class="ear left">
+    <path class="fur" d="M66 170 L78 26 L186 88 Z" />
+    <path class="inner" d="M90 118 L97 60 L146 88 Z" />
+  </g>
+  <g class="ear right">
+    <path class="fur" d="M334 170 L322 26 L214 88 Z" />
+    <path class="inner" d="M310 118 L303 60 L254 88 Z" />
+  </g>
+  <ellipse class="fur" cx="200" cy="202" rx="158" ry="126" />
+  <path class="stripe" d="M200 88 V122 M172 94 V116 M228 94 V116" />
+  <path class="whisker" d="M20 204 L74 214 M18 246 L74 240 M380 204 L326 214 M382 246 L326 240" />
+  <circle class="cheek" cx="104" cy="244" r="22" />
+  <circle class="cheek" cx="296" cy="244" r="22" />
+  <g class="eyes open">
+    <circle class="eye" cx="136" cy="184" r="26" />
+    <circle class="eye" cx="264" cy="184" r="26" />
+    <circle class="shine" cx="145" cy="174" r="8" />
+    <circle class="shine" cx="273" cy="174" r="8" />
+  </g>
+  <g class="eyes happy">
+    <path d="M110 192 Q136 156 162 192" />
+    <path d="M238 192 Q264 156 290 192" />
+  </g>
+  <g class="eyes shut">
+    <path d="M110 184 Q136 204 162 184" />
+    <path d="M238 184 Q264 204 290 184" />
+  </g>
+  <path class="nose" d="M186 218 H214 L200 232 Z" />
+  <path class="mouth smile" d="M156 244 Q160 268 180 266 Q198 264 200 242 Q202 264 220 266 Q240 268 244 244" />
+  <circle class="mouth small" cx="212" cy="262" r="9" />
+  <ellipse class="mouth talk" cx="200" cy="262" rx="28" />
+</svg>

@@ -1,11 +1,12 @@
 // 聞き返すべき言葉（言葉になっていない音）だけを聞き返し、続けては聞き返さないかを数える。
-// 使い方: node experiments/check-ask-back.mjs [--prompt prompts/robot.md] [--rounds 2] [--gguf ファイル] [--draft ファイル]
+// 使い方: node experiments/check-ask-back.mjs [--avatar robot] [--prompt prompts/common.md] [--rounds 2] [--gguf ファイル] [--draft ファイル]
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { chat, DRAFT, MODEL, startLlama } from "./llm.mjs";
+import { chat, DRAFT, MODEL, startLlama, systemPrompt } from "./llm.mjs";
 
 const { values: opt } = parseArgs({
   options: {
+    avatar: { type: "string", default: "robot" },
     prompt: { type: "string" },
     rounds: { type: "string", default: "2" },
     gguf: { type: "string", default: MODEL },
@@ -13,7 +14,7 @@ const { values: opt } = parseArgs({
   },
 });
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const system = opt.prompt ? await readFile(opt.prompt, "utf8") : await read("../prompts/robot.md");
+const system = await systemPrompt({ avatar: opt.avatar, common: opt.prompt });
 // 聞き返した次の発言にだけ足す指示。LLMだけでは、続けて聞き返すのを止められないため
 const afterAskBack = await read("../prompts/after-ask-back.md");
 const kinds = JSON.parse(await read("./heard-kinds.json"));

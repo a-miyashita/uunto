@@ -12,6 +12,14 @@ export const [MODEL, DRAFT] = catalog.find((m) => m.kind === "brain").files.map(
 const ARGS = ["-c", "4096", "-np", "1", "-b", "512", "-ub", "512", "--cache-ram", "0"];
 const SAMPLING = { temperature: 0.7, top_k: 64, top_p: 0.95, min_p: 0 };
 
+/** アプリと同じ指示文を組み立てる（app/src-tauri/src/avatars.rs）。common は、共通の指示の代わりに試すファイル */
+export async function systemPrompt({ avatar = "robot", common = path("../prompts/common.md") } = {}) {
+  const read = (name) => readFile(path(`../app/avatars/${avatar}/${name}`), "utf8");
+  const { me } = JSON.parse(await read("avatar.json"));
+  const persona = (await read("persona.md")).trimEnd();
+  return (await readFile(common, "utf8")).replaceAll("{persona}", persona).replaceAll("{me}", me);
+}
+
 /** アプリが取得したモデルを起動する。終わったら stop を呼ぶ */
 export async function startLlama({ model = MODEL, draft = DRAFT, port = 18990 } = {}) {
   const args = ["-m", resolve(models, model), ...ARGS, "--host", "127.0.0.1", "--port", String(port), "--offline", "--no-webui"];

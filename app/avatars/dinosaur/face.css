@@ -1,0 +1,53 @@
+[data-avatar="dinosaur"] {
+  --edge: #3f7d3c;
+  --ink: #263f28;
+
+  .head,
+  .snout,
+  .spike {
+    stroke: var(--edge);
+    stroke-width: 6;
+    stroke-linejoin: round;
+  }
+
+  .head {
+    fill: #8fd07a;
+  }
+
+  .snout {
+    fill: #c4e8a6;
+  }
+
+  .spike {
+    fill: #ffd45e;
+  }
+
+  .spot {
+    fill: #6fb65c;
+  }
+
+  .nostril {
+    fill: var(--edge);
+  }
+
+  .fang {
+    fill: #fff;
+    stroke-width: 4;
+  }
+
+  &[data-state="thinking"] .spike {
+    animation: dinosaur-blink 0.8s ease-in-out infinite alternate;
+  }
+
+  /* 声が聞こえている間、せなかのトゲが光る */
+  &[data-hearing] .spike {
+    fill: #ff7a3d;
+    stroke-width: 10;
+  }
+}
+
+@keyframes dinosaur-blink {
+  to {
+    fill: #ff9d4d;
+  }
+}

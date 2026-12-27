@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 340" role="img" aria-label="ようせいの顔">
+  <g class="wings">
+    <path class="wing" d="M112 170 Q18 34 12 128 Q10 190 96 214 Q24 226 42 282 Q66 316 128 244 Z" />
+    <path class="wing" d="M288 170 Q382 34 388 128 Q390 190 304 214 Q376 226 358 282 Q334 316 272 244 Z" />
+  </g>
+  <circle class="hair" cx="200" cy="44" r="34" />
+  <path class="hair" d="M74 206 Q60 66 200 62 Q340 66 326 206 Q336 262 302 278 H98 Q64 262 74 206 Z" />
+  <ellipse class="skin" cx="200" cy="206" rx="112" ry="112" />
+  <path class="hair" d="M90 186 Q92 92 200 88 Q308 92 310 186 Q262 172 238 122 Q190 176 90 186 Z" />
+  <g class="flower">
+    <circle cx="108" cy="104" r="11" /><circle cx="128" cy="104" r="11" /><circle cx="118" cy="92" r="11" /><circle cx="118" cy="114" r="11" />
+    <circle class="heart" cx="118" cy="103" r="7" />
+  </g>
+  <circle class="cheek" cx="126" cy="244" r="18" />
+  <circle class="cheek" cx="274" cy="244" r="18" />
+  <g class="eyes open">
+    <circle class="eye" cx="154" cy="206" r="22" />
+    <circle class="eye" cx="246" cy="206" r="22" />
+    <circle class="shine" cx="163" cy="196" r="8" />
+    <circle class="shine" cx="255" cy="196" r="8" />
+  </g>
+  <g class="eyes happy">
+    <path d="M128 214 Q154 178 180 214" />
+    <path d="M220 214 Q246 178 272 214" />
+  </g>
+  <g class="eyes shut">
+    <path d="M128 206 Q154 226 180 206" />
+    <path d="M220 206 Q246 226 272 206" />
+  </g>
+  <path class="mouth smile" d="M170 258 Q200 288 230 258" />
+  <circle class="mouth small" cx="212" cy="270" r="9" />
+  <ellipse class="mouth talk" cx="200" cy="270" rx="24" />
+  <path class="wand" d="M314 326 L342 92" />
+  <path class="star" d="M346 22 L357 47 L384 50 L364 68 L370 95 L346 81 L322 95 L328 68 L308 50 L335 47 Z" />
+</svg>

@@ -1,13 +1,14 @@
 // LLMの返事を流しながら、文ができるたびに声を合成し、話しかけてから最初の声ができるまでの時間を測る。
 // LLMと音声合成を同じマシンで同時に動かしたときの速さを見るためのもの。
-// 使い方: node experiments/check-pipeline.mjs [--gguf ファイル] [--draft ファイル] [--speaker 29] [--rounds 2]
+// 使い方: node experiments/check-pipeline.mjs [--avatar robot] [--gguf ファイル] [--draft ファイル] [--speaker 29] [--rounds 2]
 //         [--utterances experiments/utterances.json] [--voicevox http://127.0.0.1:50021]
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { chat, DRAFT, MODEL, startLlama } from "./llm.mjs";
+import { chat, DRAFT, MODEL, startLlama, systemPrompt } from "./llm.mjs";
 
 const { values: opt } = parseArgs({
   options: {
+    avatar: { type: "string", default: "robot" },
     gguf: { type: "string", default: MODEL },
     draft: { type: "string", default: DRAFT },
     speaker: { type: "string", default: "29" },
@@ -18,7 +19,7 @@ const { values: opt } = parseArgs({
 });
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const system = await read("../prompts/robot.md");
+const system = await systemPrompt({ avatar: opt.avatar });
 const utterances = JSON.parse(opt.utterances ? await readFile(opt.utterances, "utf8") : await read("./utterances.json"));
 
 const now = () => performance.now() / 1000;

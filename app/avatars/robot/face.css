@@ -1,0 +1,39 @@
+[data-avatar="robot"] {
+  --body: #8ecdf0;
+  --edge: #3d7fa6;
+  --ink: #23404f;
+
+  .head,
+  .ear {
+    fill: var(--body);
+    stroke: var(--edge);
+    stroke-width: 6;
+  }
+
+  .antenna {
+    stroke: var(--edge);
+    stroke-width: 8;
+  }
+
+  .lamp {
+    fill: #ffd45e;
+    stroke: var(--edge);
+    stroke-width: 5;
+  }
+
+  &[data-state="thinking"] .lamp {
+    animation: robot-blink 0.8s ease-in-out infinite alternate;
+  }
+
+  /* 声が聞こえている */
+  &[data-hearing] .lamp {
+    fill: #ff8a3d;
+    stroke-width: 9;
+  }
+}
+
+@keyframes robot-blink {
+  to {
+    fill: #ff8a3d;
+  }
+}

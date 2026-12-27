@@ -1,12 +1,13 @@
 // 同じ発話で、返事の速さと中身を見る。動かし方やモデルを替えるときに比べるためのもの。
-// 使い方: node experiments/compare-brains.mjs [--api llama|ollama] [--rounds 1] [--no-draft] [--gguf ファイル] [--draft ファイル]
+// 使い方: node experiments/compare-brains.mjs [--avatar robot] [--api llama|ollama] [--rounds 1] [--no-draft] [--gguf ファイル] [--draft ファイル]
 // ollama は、起動済みの Ollama の gemma4:12b を使う
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { chat, DRAFT, MODEL, startLlama } from "./llm.mjs";
+import { chat, DRAFT, MODEL, startLlama, systemPrompt } from "./llm.mjs";
 
 const { values: opt } = parseArgs({
   options: {
+    avatar: { type: "string", default: "robot" },
     api: { type: "string", default: "llama" },
     rounds: { type: "string", default: "1" },
     "no-draft": { type: "boolean", default: false },
@@ -15,7 +16,7 @@ const { values: opt } = parseArgs({
   },
 });
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const system = { role: "system", content: await read("../prompts/robot.md") };
+const system = { role: "system", content: await systemPrompt({ avatar: opt.avatar }) };
 const sets = ["utterances", "utterances-holdout", "utterances-holdout2"];
 const texts = (await Promise.all(sets.map((name) => read(`./${name}.json`)))).flatMap((json) => JSON.parse(json));
 const median = (xs) => [...xs].sort((a, b) => a - b)[xs.length >> 1];

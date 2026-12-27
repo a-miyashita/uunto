@@ -9,32 +9,7 @@
   </head>
   <body>
     <main>
-      <svg id="face" data-state="sleeping" viewBox="0 0 400 340" role="img" aria-label="ロボットの顔">
-        <line class="antenna" x1="200" y1="62" x2="200" y2="30" />
-        <circle class="lamp" cx="200" cy="22" r="14" />
-        <rect class="ear" x="20" y="150" width="34" height="80" rx="14" />
-        <rect class="ear" x="346" y="150" width="34" height="80" rx="14" />
-        <rect class="head" x="44" y="60" width="312" height="264" rx="70" />
-        <circle class="cheek" cx="98" cy="232" r="22" />
-        <circle class="cheek" cx="302" cy="232" r="22" />
-        <g class="eyes open">
-          <circle class="eye" cx="138" cy="168" r="26" />
-          <circle class="eye" cx="262" cy="168" r="26" />
-          <circle class="shine" cx="147" cy="158" r="8" />
-          <circle class="shine" cx="271" cy="158" r="8" />
-        </g>
-        <g class="eyes happy">
-          <path d="M112 176 Q138 140 164 176" />
-          <path d="M236 176 Q262 140 288 176" />
-        </g>
-        <g class="eyes shut">
-          <path d="M112 168 Q138 188 164 168" />
-          <path d="M236 168 Q262 188 288 168" />
-        </g>
-        <path class="mouth smile" d="M158 236 Q200 278 242 236" />
-        <circle class="mouth small" cx="216" cy="252" r="9" />
-        <ellipse id="mouth" class="mouth talk" cx="200" cy="252" rx="34" ry="4" />
-      </svg>
+      <div id="face" data-state="sleeping"></div>
 
       <p id="caption" aria-live="polite"></p>
 
@@ -55,7 +30,7 @@
       </section>
 
       <form id="form">
-        <input id="text" autocomplete="off" aria-label="ロボットに話すこと" placeholder="おはなししてね" disabled />
+        <input id="text" autocomplete="off" aria-label="はなすこと" placeholder="おはなししてね" disabled />
         <button id="send" type="submit" disabled>おくる</button>
       </form>
 
@@ -80,11 +55,11 @@
         <form id="profile">
           <label class="setting">なまえのよびかた<input id="call" maxlength="20" autocomplete="off" placeholder="はるとくん" /></label>
           <label class="setting">ねんれい（なくてもよい）<input id="age" type="number" min="1" max="120" /></label>
-          <p>ひらがなで書くと、正しく読めます。なまえを空にすると、ロボットがもういちど聞きます。</p>
+          <p>ひらがなで書くと、正しく読めます。なまえを空にすると、もういちど名前を聞きます。</p>
           <button type="submit">おぼえる</button>
           <span id="profile-status" aria-live="polite"></span>
         </form>
-        <label class="setting">ロボットのこえ<select id="voice-select"></select></label>
+        <label class="setting">アバター<select id="avatar-select"></select></label>
         <label class="setting">かんがえるモデル<select id="brain-select"></select></label>
         <button id="delete-unused" class="item" type="button"></button>
         <button id="credit" class="item" type="button"></button>
@@ -96,7 +71,7 @@
       <dialog id="notices">
         <h2>こえについて</h2>
         <p>
-          このロボットの声は、<strong id="credit-name"></strong> です。
+          いまのアバターの声は、<strong id="credit-name"></strong> です。
           声を録音などで使うときは、下の規約と、この声の利用規約（<span id="credit-terms"></span>）を守ってください。
           声を使うことをほかの人に許すときは、その人にも守ってもらう必要があります。
         </p>

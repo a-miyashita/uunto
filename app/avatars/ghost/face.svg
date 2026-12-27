@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 340" role="img" aria-label="おばけの顔">
+  <g class="fire left"><path d="M42 122 Q14 92 44 44 Q48 70 66 82 Q82 108 42 122 Z" /></g>
+  <g class="fire right"><path d="M358 122 Q386 92 356 44 Q352 70 334 82 Q318 108 358 122 Z" /></g>
+  <g class="float">
+    <path class="body" d="M86 196 Q40 186 34 222 Q52 246 88 236 Z" />
+    <path class="body" d="M314 196 Q360 186 366 222 Q348 246 312 236 Z" />
+    <path class="body front" d="M84 158 Q84 24 200 24 Q316 24 316 158 V300 Q296 326 274 302 Q250 278 228 304 Q200 332 172 304 Q150 278 126 302 Q104 326 84 300 Z" />
+  <circle class="cheek" cx="122" cy="196" r="20" />
+  <circle class="cheek" cx="278" cy="196" r="20" />
+  <g class="eyes open">
+    <circle class="eye" cx="152" cy="144" r="22" />
+    <circle class="eye" cx="248" cy="144" r="22" />
+    <circle class="shine" cx="161" cy="134" r="8" />
+    <circle class="shine" cx="257" cy="134" r="8" />
+  </g>
+  <g class="eyes happy">
+    <path d="M126 152 Q152 116 178 152" />
+    <path d="M222 152 Q248 116 274 152" />
+  </g>
+  <g class="eyes shut">
+    <path d="M126 144 Q152 164 178 144" />
+    <path d="M222 144 Q248 164 274 144" />
+  </g>
+  <g class="mouth smile">
+      <path class="tongue" d="M192 224 V240 Q206 256 220 240 V220 Z" />
+      <path d="M160 204 Q200 242 240 204" />
+    </g>
+  <circle class="mouth small" cx="212" cy="218" r="9" />
+  <ellipse class="mouth talk" cx="200" cy="218" rx="30" />
+  </g>
+</svg>

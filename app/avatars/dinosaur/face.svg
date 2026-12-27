@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 340" role="img" aria-label="きょうりゅうの顔">
+  <path class="spike" d="M84 124 L92 46 L156 78 Z" />
+  <path class="spike" d="M316 124 L308 46 L244 78 Z" />
+  <path class="spike" d="M146 84 L200 10 L254 84 Z" />
+  <rect class="head" x="62" y="66" width="276" height="220" rx="104" />
+  <circle class="spot" cx="122" cy="106" r="11" />
+  <circle class="spot" cx="150" cy="92" r="7" />
+  <circle class="spot" cx="282" cy="104" r="9" />
+  <ellipse class="snout" cx="200" cy="250" rx="158" ry="76" />
+  <ellipse class="nostril" cx="170" cy="202" rx="8" ry="6" />
+  <ellipse class="nostril" cx="230" cy="202" rx="8" ry="6" />
+  <circle class="cheek" cx="82" cy="246" r="18" />
+  <circle class="cheek" cx="318" cy="246" r="18" />
+  <g class="eyes open">
+    <circle class="eye" cx="136" cy="142" r="26" />
+    <circle class="eye" cx="264" cy="142" r="26" />
+    <circle class="shine" cx="145" cy="132" r="8" />
+    <circle class="shine" cx="273" cy="132" r="8" />
+  </g>
+  <g class="eyes happy">
+    <path d="M110 150 Q136 114 162 150" />
+    <path d="M238 150 Q264 114 290 150" />
+  </g>
+  <g class="eyes shut">
+    <path d="M110 142 Q136 162 162 142" />
+    <path d="M238 142 Q264 162 290 142" />
+  </g>
+  <g class="mouth smile">
+    <path class="fang" d="M156 249 L162 274 L178 261 Z" />
+    <path class="fang" d="M244 249 L238 274 L222 261 Z" />
+    <path d="M142 240 Q200 284 258 240" />
+  </g>
+  <circle class="mouth small" cx="212" cy="262" r="9" />
+  <ellipse class="mouth talk" cx="200" cy="262" rx="44" />
+</svg>

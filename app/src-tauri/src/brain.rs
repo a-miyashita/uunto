@@ -1,6 +1,6 @@
 //! 頭（LLM）の窓口と、llama.cpp で動かす Gemma での実装。
 
-use crate::{config, profile::Profile, sidecar::Sidecar, speech::SentenceSplitter};
+use crate::{config, sidecar::Sidecar, speech::SentenceSplitter};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -65,14 +65,14 @@ pub struct HeardName {
 pub trait Brain: Send + Sync {
     /// 使えるようになるまで待つ。使えなければ、理由を返す
     async fn check(&self) -> Option<String>;
-    /// 最初の返事が遅れないように、先に読み込んでおく
-    async fn warm_up(&self, partner: &Profile) -> Result<(), String>;
+    /// 最初の返事が遅れないように、先に読み込んでおく。system は、次の返事で使う指示文
+    async fn warm_up(&self, system: &str) -> Result<(), String>;
     /// 名前を聞いた答えから、名前の読みと性別を読み取る
     async fn read_name(&self, answer: &str) -> Result<HeardName, String>;
-    /// partner は話している相手。文が1つできるたびに on_event を呼ぶ。Future を捨てると、返事を作るのも止まる
+    /// system は、アバターと相手に合わせた指示文。文が1つできるたびに on_event を呼ぶ。Future を捨てると、返事を作るのも止まる
     async fn reply(
         &self,
-        partner: &Profile,
+        system: &str,
         history: &[Message],
         cue: Option<Cue>,
         on_event: &(dyn Fn(BrainEvent) + Send + Sync),
@@ -253,15 +253,12 @@ impl LlamaBrain {
 
     async fn chat(
         &self,
-        partner: &Profile,
+        system: &str,
         history: &[Message],
         cue: Option<Cue>,
         max_tokens: u32,
     ) -> Result<reqwest::Response, String> {
-        let mut messages = vec![json!({
-            "role": "system",
-            "content": format!("{}{}", config::SYSTEM_PROMPT, partner.prompt()),
-        })];
+        let mut messages = vec![json!({ "role": "system", "content": system })];
         messages.extend(history.iter().flat_map(to_api));
         let extra = match cue {
             Some(Cue::BeforeCount) => Some(config::BEFORE_COUNT),
@@ -308,14 +305,14 @@ impl Brain for LlamaBrain {
         self.server.start().await.err()
     }
 
-    async fn warm_up(&self, partner: &Profile) -> Result<(), String> {
+    async fn warm_up(&self, system: &str) -> Result<(), String> {
         // 本番と同じ指示文を読ませて、その計算結果をサーバーに残す
         let hello = [Message {
             role: Role::User,
             content: "こんにちは".into(),
             play: None,
         }];
-        let res = self.chat(partner, &hello, None, 1).await?;
+        let res = self.chat(system, &hello, None, 1).await?;
         res.bytes()
             .await
             .map_err(|e| format!("返事づくりの準備に失敗しました: {e}"))?;
@@ -357,12 +354,12 @@ impl Brain for LlamaBrain {
 
     async fn reply(
         &self,
-        partner: &Profile,
+        system: &str,
         history: &[Message],
         cue: Option<Cue>,
         on_event: &(dyn Fn(BrainEvent) + Send + Sync),
     ) -> Result<(), String> {
-        let mut res = self.chat(partner, history, cue, config::MAX_TOKENS).await?;
+        let mut res = self.chat(system, history, cue, config::MAX_TOKENS).await?;
         let mut parser = ReplyParser::default();
         while let Some(bytes) = res
             .chunk()

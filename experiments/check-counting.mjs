@@ -1,13 +1,14 @@
 // 数える遊びを、正しい範囲で始められるかを数える。最初の一言、会話の後、遊びの後で比べる。
 // 会話の後だけ失敗が増えるモデルがあるので、最初の一言だけで決めない。
 // --call と --age を付けると、相手のことを足した指示文（prompts/partner.md）で試し、名前を呼んだ回数も数える。
-// 使い方: node experiments/check-counting.mjs [--rounds 4] [--call はるとくん --age 4] [--gguf ファイル] [--draft ファイル]
+// 使い方: node experiments/check-counting.mjs [--avatar robot] [--rounds 4] [--call はるとくん --age 4] [--gguf ファイル] [--draft ファイル]
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { chat, DRAFT, MODEL, startLlama } from "./llm.mjs";
+import { chat, DRAFT, MODEL, startLlama, systemPrompt } from "./llm.mjs";
 
 const { values: opt } = parseArgs({
   options: {
+    avatar: { type: "string", default: "robot" },
     rounds: { type: "string", default: "4" },
     call: { type: "string" },
     age: { type: "string" },
@@ -18,7 +19,7 @@ const { values: opt } = parseArgs({
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
 if (!opt.call !== !opt.age) throw new Error("--call と --age は、両方付ける");
 const partner = opt.call ? (await read("../prompts/partner.md")).replace("{call}", opt.call).replace("{age}", opt.age) : "";
-const system = { role: "system", content: (await read("../prompts/robot.md")) + partner };
+const system = { role: "system", content: (await systemPrompt({ avatar: opt.avatar })) + partner };
 let called = 0;
 let replies = 0;
 const user = (content) => ({ role: "user", content });
