@@ -1,6 +1,6 @@
 //! 頭（LLM）の窓口と、llama.cpp で動かす Gemma での実装。
 
-use crate::{config, sidecar::Sidecar, speech::SentenceSplitter};
+use crate::{config, profile::Profile, sidecar::Sidecar, speech::SentenceSplitter};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -31,10 +31,34 @@ pub struct Play {
     pub args: Value,
 }
 
+/// 遊びの前後に、何を話すかを伝える合図
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Cue {
+    BeforeCount,
+    AfterCount,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum BrainEvent {
     Sentence(String),
     Play { name: String, args: Value },
+}
+
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Gender {
+    Boy,
+    Girl,
+    #[default]
+    Unknown,
+}
+
+/// 答えから読み取った名前。言っていなければ、name は空
+#[derive(Debug, Default, Deserialize, PartialEq, Serialize)]
+pub struct HeardName {
+    pub name: String,
+    pub gender: Gender,
 }
 
 #[async_trait]
@@ -42,11 +66,15 @@ pub trait Brain: Send + Sync {
     /// 使えるようになるまで待つ。使えなければ、理由を返す
     async fn check(&self) -> Option<String>;
     /// 最初の返事が遅れないように、先に読み込んでおく
-    async fn warm_up(&self) -> Result<(), String>;
-    /// 文が1つできるたびに on_event を呼ぶ。Future を捨てると、返事を作るのも止まる
+    async fn warm_up(&self, partner: &Profile) -> Result<(), String>;
+    /// 名前を聞いた答えから、名前の読みと性別を読み取る
+    async fn read_name(&self, answer: &str) -> Result<HeardName, String>;
+    /// partner は話している相手。文が1つできるたびに on_event を呼ぶ。Future を捨てると、返事を作るのも止まる
     async fn reply(
         &self,
+        partner: &Profile,
         history: &[Message],
+        cue: Option<Cue>,
         on_event: &(dyn Fn(BrainEvent) + Send + Sync),
     ) -> Result<(), String>;
 }
@@ -172,6 +200,19 @@ fn to_api(message: &Message) -> Vec<Value> {
     vec![said, result]
 }
 
+/// 読めない答えや、ひらがなとカタカナのほかの文字が入った名前は、聞き取れなかったものとして扱う。
+/// 読みが決まらないと、呼べないため
+fn to_name(json: &str) -> HeardName {
+    let heard: HeardName = serde_json::from_str(json).unwrap_or_default();
+    let kana = |c: char| matches!(c, 'ぁ'..='ゖ' | 'ァ'..='ヺ' | 'ー');
+    let length = heard.name.chars().count();
+    if heard.name.chars().all(kana) && (1..=config::MAX_NAME).contains(&length) {
+        heard
+    } else {
+        HeardName::default()
+    }
+}
+
 /// 直前の返事が、「○○っていった?」という聞き返しだったか。
 /// 続けて聞き返さないことは、プロンプトに書くだけでは守られないので、ここで見分ける
 fn just_asked_back(history: &[Message]) -> bool {
@@ -212,30 +253,43 @@ impl LlamaBrain {
 
     async fn chat(
         &self,
+        partner: &Profile,
         history: &[Message],
+        cue: Option<Cue>,
         max_tokens: u32,
     ) -> Result<reqwest::Response, String> {
-        let mut messages = vec![json!({ "role": "system", "content": config::SYSTEM_PROMPT })];
+        let mut messages = vec![json!({
+            "role": "system",
+            "content": format!("{}{}", config::SYSTEM_PROMPT, partner.prompt()),
+        })];
         messages.extend(history.iter().flat_map(to_api));
-        if just_asked_back(history) {
-            messages.push(json!({ "role": "system", "content": config::AFTER_ASK_BACK }));
-        }
+        let extra = match cue {
+            Some(Cue::BeforeCount) => Some(config::BEFORE_COUNT),
+            Some(Cue::AfterCount) => Some(config::AFTER_COUNT),
+            None => just_asked_back(history).then_some(config::AFTER_ASK_BACK),
+        };
+        messages.extend(extra.map(|content| json!({ "role": "system", "content": content })));
+        self.send(json!({
+            "messages": messages,
+            "tools": self.tools,
+            "stream": true,
+            "max_tokens": max_tokens,
+            "chat_template_kwargs": { "enable_thinking": false },
+            "temperature": config::TEMPERATURE,
+            "top_k": config::TOP_K,
+            "top_p": config::TOP_P,
+            "min_p": config::MIN_P,
+        }))
+        .await
+    }
+
+    async fn send(&self, body: Value) -> Result<reqwest::Response, String> {
         let server = self.server.endpoint().await?;
         let res = self
             .http
             .post(format!("{}/v1/chat/completions", server.url))
             .bearer_auth(&server.key)
-            .json(&json!({
-                "messages": messages,
-                "tools": self.tools,
-                "stream": true,
-                "max_tokens": max_tokens,
-                "chat_template_kwargs": { "enable_thinking": false },
-                "temperature": config::TEMPERATURE,
-                "top_k": config::TOP_K,
-                "top_p": config::TOP_P,
-                "min_p": config::MIN_P,
-            }))
+            .json(&body)
             .send()
             .await
             .map_err(|e| format!("返事を作れませんでした: {}", e.without_url()))?;
@@ -254,26 +308,61 @@ impl Brain for LlamaBrain {
         self.server.start().await.err()
     }
 
-    async fn warm_up(&self) -> Result<(), String> {
+    async fn warm_up(&self, partner: &Profile) -> Result<(), String> {
         // 本番と同じ指示文を読ませて、その計算結果をサーバーに残す
         let hello = [Message {
             role: Role::User,
             content: "こんにちは".into(),
             play: None,
         }];
-        let res = self.chat(&hello, 1).await?;
+        let res = self.chat(partner, &hello, None, 1).await?;
         res.bytes()
             .await
             .map_err(|e| format!("返事づくりの準備に失敗しました: {e}"))?;
         Ok(())
     }
 
+    async fn read_name(&self, answer: &str) -> Result<HeardName, String> {
+        // 検証用の experiments/check-names.mjs と合わせる
+        let schema = json!({
+            "type": "object",
+            "properties": {
+                "name": { "type": "string" },
+                "gender": { "enum": ["boy", "girl", "unknown"] },
+            },
+            "required": ["name", "gender"],
+        });
+        let res = self
+            .send(json!({
+                "messages": [
+                    { "role": "system", "content": config::READ_NAME },
+                    { "role": "user", "content": answer },
+                ],
+                "max_tokens": 60,
+                "chat_template_kwargs": { "enable_thinking": false },
+                "temperature": 0,
+                "response_format": {
+                    "type": "json_schema",
+                    "json_schema": { "name": "name", "strict": true, "schema": schema },
+                },
+            }))
+            .await?;
+        let reply: Value = res
+            .json()
+            .await
+            .map_err(|e| format!("名前を読み取れませんでした: {}", e.without_url()))?;
+        let content = reply["choices"][0]["message"]["content"].as_str();
+        Ok(to_name(content.unwrap_or_default()))
+    }
+
     async fn reply(
         &self,
+        partner: &Profile,
         history: &[Message],
+        cue: Option<Cue>,
         on_event: &(dyn Fn(BrainEvent) + Send + Sync),
     ) -> Result<(), String> {
-        let mut res = self.chat(history, config::MAX_TOKENS).await?;
+        let mut res = self.chat(partner, history, cue, config::MAX_TOKENS).await?;
         let mut parser = ReplyParser::default();
         while let Some(bytes) = res
             .chunk()
@@ -290,6 +379,20 @@ impl Brain for LlamaBrain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn takes_only_names_it_can_call() {
+        let heard = to_name(r#"{"name":"はると","gender":"boy"}"#);
+        assert_eq!((heard.name.as_str(), heard.gender), ("はると", Gender::Boy));
+        for json in [
+            r#"{"name":"陽翔","gender":"boy"}"#,
+            r#"{"name":"","gender":"unknown"}"#,
+            r#"{"name":"あああああああああああああ","gender":"boy"}"#,
+            r#"{"name":"はる"#,
+        ] {
+            assert_eq!(to_name(json), HeardName::default(), "{json}");
+        }
+    }
 
     #[test]
     fn knows_when_the_last_reply_asked_back() {

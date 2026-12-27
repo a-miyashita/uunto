@@ -10,7 +10,7 @@ const models = join(process.env.LOCALAPPDATA ?? "", "io.github.uunto.app", "mode
 const catalog = JSON.parse(await readFile(path("../app/src-tauri/models.json"), "utf8"));
 export const [MODEL, DRAFT] = catalog.find((m) => m.kind === "brain").files.map((f) => basename(f.url));
 const ARGS = ["-c", "4096", "-np", "1", "-b", "512", "-ub", "512", "--cache-ram", "0"];
-const SAMPLING = { temperature: 1, top_k: 64, top_p: 0.95, min_p: 0 };
+const SAMPLING = { temperature: 0.7, top_k: 64, top_p: 0.95, min_p: 0 };
 
 /** アプリが取得したモデルを起動する。終わったら stop を呼ぶ */
 export async function startLlama({ model = MODEL, draft = DRAFT, port = 18990 } = {}) {
@@ -42,12 +42,12 @@ async function* lines(body) {
 }
 
 /** 会話を送り、返事を流しながら読む。api は llama か ollama。onText は、言葉が届くたびに呼ばれる */
-export async function chat({ api = "llama", url, messages, model = "gemma4:12b", tools, onText = () => {} }) {
+export async function chat({ api = "llama", url, messages, model = "gemma4:12b", tools, temperature = SAMPLING.temperature, onText = () => {} }) {
   tools ??= JSON.parse(await readFile(path("../prompts/tools.json"), "utf8"));
   const ollama = api === "ollama";
   const body = ollama
     ? { model, messages, tools, think: false, stream: true, keep_alive: "30m", options: { num_ctx: 4096, num_predict: 120 } }
-    : { messages, tools, stream: true, max_tokens: 120, chat_template_kwargs: { enable_thinking: false }, ...SAMPLING };
+    : { messages, tools, stream: true, max_tokens: 120, chat_template_kwargs: { enable_thinking: false }, ...SAMPLING, temperature };
   const res = await fetch(url + (ollama ? "/api/chat" : "/v1/chat/completions"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },

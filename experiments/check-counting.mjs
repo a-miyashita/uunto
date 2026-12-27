@@ -1,6 +1,7 @@
 // 数える遊びを、正しい範囲で始められるかを数える。最初の一言、会話の後、遊びの後で比べる。
 // 会話の後だけ失敗が増えるモデルがあるので、最初の一言だけで決めない。
-// 使い方: node experiments/check-counting.mjs [--rounds 4] [--gguf ファイル] [--draft ファイル]
+// --call と --age を付けると、相手のことを足した指示文（prompts/partner.md）で試し、名前を呼んだ回数も数える。
+// 使い方: node experiments/check-counting.mjs [--rounds 4] [--call はるとくん --age 4] [--gguf ファイル] [--draft ファイル]
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { chat, DRAFT, MODEL, startLlama } from "./llm.mjs";
@@ -8,11 +9,18 @@ import { chat, DRAFT, MODEL, startLlama } from "./llm.mjs";
 const { values: opt } = parseArgs({
   options: {
     rounds: { type: "string", default: "4" },
+    call: { type: "string" },
+    age: { type: "string" },
     gguf: { type: "string", default: MODEL },
     draft: { type: "string", default: DRAFT },
   },
 });
-const system = { role: "system", content: await readFile(new URL("../prompts/robot.md", import.meta.url), "utf8") };
+const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
+if (!opt.call !== !opt.age) throw new Error("--call と --age は、両方付ける");
+const partner = opt.call ? (await read("../prompts/partner.md")).replace("{call}", opt.call).replace("{age}", opt.age) : "";
+const system = { role: "system", content: (await read("../prompts/robot.md")) + partner };
+let called = 0;
+let replies = 0;
 const user = (content) => ({ role: "user", content });
 const robot = (content) => ({ role: "assistant", content });
 /** アプリと同じ形で、終わった遊びを履歴に残す（app/src-tauri/src/brain.rs の to_api） */
@@ -39,6 +47,8 @@ for (const [name, histories] of Object.entries(HISTORIES)) {
     for (const history of histories) {
       for (const [text, want] of Object.entries(WANT)) {
         const { text: reply, plays } = await chat({ url: server.url, messages: [system, ...history, user(text)] });
+        replies++;
+        if (opt.call && reply.includes(opt.call)) called++;
         const range = plays[0] && `${plays[0].arguments.from}-${plays[0].arguments.to}`;
         const result = range === want ? "正しい" : range ? "範囲が違う" : /count_together/.test(reply) ? "文字で書いた（アプリが遊びに直す）" : "始めない";
         count[result]++;
@@ -49,4 +59,5 @@ for (const [name, histories] of Object.entries(HISTORIES)) {
   console.log(`${name}: ${Object.entries(count).map(([k, n]) => `${k} ${n}`).join("、")}`);
   console.log(misses.join("\n"));
 }
+if (opt.call) console.log(`名前を呼んだ: ${called}/${replies} 回`);
 server.stop();

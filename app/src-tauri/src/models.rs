@@ -1,5 +1,6 @@
 //! モデルの一覧と、取得。会話に使う接続とは分ける。外へつなぐのは、ここだけ。
 
+use crate::store;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use reqwest::{StatusCode, header};
 use serde::{Deserialize, Serialize};
@@ -126,11 +127,7 @@ pub struct Models {
 
 impl Models {
     pub fn new(dir: PathBuf, settings_file: PathBuf) -> Self {
-        // 読めなければ、選んでいないものとして扱う
-        let settings = fs::read(&settings_file)
-            .ok()
-            .and_then(|json| serde_json::from_slice(&json).ok())
-            .unwrap_or_default();
+        let settings = store::load(&settings_file);
         let http = reqwest::Client::builder()
             .https_only(true)
             .connect_timeout(Duration::from_secs(15))
@@ -201,15 +198,7 @@ impl Models {
         let mut settings = self.settings.lock().unwrap();
         let mut new = settings.clone();
         new.insert(model.kind, model.id.clone());
-        let save = || -> io::Result<()> {
-            if let Some(dir) = self.settings_file.parent() {
-                fs::create_dir_all(dir)?;
-            }
-            let temp = self.settings_file.with_extension("tmp");
-            fs::write(&temp, serde_json::to_vec_pretty(&new)?)?;
-            fs::rename(temp, &self.settings_file)
-        };
-        save().map_err(|e| format!("設定を保存できませんでした: {e}"))?;
+        store::save(&self.settings_file, &new)?;
         *settings = new;
         Ok(model.kind)
     }

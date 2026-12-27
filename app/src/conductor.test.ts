@@ -1,19 +1,21 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Conductor, type Message, type ReplyEvent } from "./conductor.ts";
+import { Conductor, type Cue, type Message, type ReplyEvent } from "./conductor.ts";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function setup() {
   const log: string[] = [];
   const histories: Message[][] = [];
+  const cues: (Cue | null)[] = [];
   let emit: (event: ReplyEvent) => void = () => {};
   let endClip: (() => void) | null = null;
   let failOn = "";
   let now = 0;
   const conductor = new Conductor<string>(
     {
-      startReply: async (history, onEvent) => {
+      startReply: async (history, cue, onEvent) => {
+        cues.push(cue);
         histories.push(structuredClone(history));
         emit = onEvent;
       },
@@ -45,6 +47,7 @@ function setup() {
     conductor,
     log,
     histories,
+    cues,
     emit: async (event: ReplyEvent) => (emit(event), tick()),
     /** いまの声を鳴り終わらせる */
     end: async () => (endClip?.(), tick()),
@@ -101,18 +104,28 @@ test("返事を話し終えてから数え始め、最後にほめる", async ()
   await t.emit({ type: "play", name: "count_together", args: { from: 1, to: 9 } });
   await t.emit({ type: "sentence", text: "かぞえよう!" });
   await t.emit({ type: "done" });
-  for (let i = 0; i < 6; i++) await t.end();
+  for (let i = 0; i < 5; i++) await t.end();
+  // ほめている間に、続きの感想を作る
+  assert.deepEqual(t.cues, ["before_count", "after_count"]);
+  await t.emit({ type: "sentence", text: "2までいえたね!" });
+  await t.emit({ type: "play", name: "count_together", args: {} });
+  await t.emit({ type: "done" });
+  await t.end();
+  await t.end();
   await turn;
   assert.deepEqual(t.log.slice(2), [
     ...["talking", "play かぞえよう!", "遊び始め", "talking", "play せーの!"],
     ...["talking", "play 3!", "listening", "talking", "play 2!", "listening"],
-    ...["talking", "play すごい!", "遊び終わり", "idle"],
+    ...["talking", "play すごい!", "遊び終わり"],
+    ...["talking", "play 2までいえたね!", "idle"],
   ]);
   void t.conductor.hear("もう1回");
   await tick();
-  assert.deepEqual(t.histories[1], [
+  assert.equal(t.cues[2], "before_count");
+  assert.deepEqual(t.histories[2], [
     { role: "user", content: "3から2" },
     { role: "assistant", content: "かぞえよう!", play: { name: "count_together", args: { from: 3, to: 2 } } },
+    { role: "assistant", content: "2までいえたね!" },
     { role: "user", content: "もう1回" },
   ]);
 });
@@ -123,6 +136,7 @@ test("数えるのを途中でやめると、一言だけ言って待機に戻�
   await tick();
   await t.emit({ type: "play", name: "count_together", args: {} });
   await t.emit({ type: "done" });
+  await t.end();
   await t.end();
   await t.end();
   assert.equal(t.log.at(-1), "play 1!");
@@ -140,6 +154,7 @@ test("「せーの!」の間にやめても、数え始めない", async () => {
   await tick();
   await t.emit({ type: "play", name: "count_together", args: {} });
   await t.emit({ type: "done" });
+  await t.end();
   await t.end();
   assert.equal(t.log.at(-1), "play せーの!");
   t.conductor.stopPlay();
@@ -188,9 +203,22 @@ test("返事や合成の失敗を伝える", async () => {
   assert.ok(t.log.includes("error 合成の失敗"));
 });
 
-test("LLMに送る履歴は、直近の10発言まで", async () => {
+test("はっきり頼まれたら、LLMが遊びを呼ばなくても数える", async () => {
   const t = setup();
-  for (let i = 0; i < 12; i++) {
+  void t.conductor.hear("5から6!");
+  await tick();
+  await t.emit({ type: "done" });
+  await t.end();
+  assert.equal(t.log.at(-1), "play いっしょに、かぞえよう!");
+  await t.end();
+  assert.equal(t.log.at(-1), "play せーの!");
+  await t.end();
+  assert.equal(t.log.at(-1), "play 5!");
+});
+
+test("LLMに送る履歴は、直近の20発言まで", async () => {
+  const t = setup();
+  for (let i = 0; i < 22; i++) {
     const turn = t.conductor.hear(String(i));
     await tick();
     await t.emit({ type: "sentence", text: "うん。" });
@@ -199,8 +227,34 @@ test("LLMに送る履歴は、直近の10発言まで", async () => {
     await t.end();
     await turn;
   }
-  assert.equal(t.histories.at(-1)!.length, 10);
-  assert.equal(t.histories.at(-1)!.at(-1)!.content, "11");
+  assert.equal(t.histories.at(-1)!.length, 20);
+  assert.equal(t.histories.at(-1)!.at(-1)!.content, "21");
+});
+
+test("声をかけてから待機に移り、途中で話しかけられたら答える", async () => {
+  const t = setup();
+  const first = t.conductor.greet("おはよう!");
+  await tick();
+  assert.deepEqual(t.log, ["talking", "play おはよう!"]);
+  await t.end();
+  await first;
+  assert.equal(t.log.at(-1), "idle");
+  const second = t.conductor.greet("おはよう!");
+  await tick();
+  void t.conductor.hear("わんわん");
+  await second;
+  await tick();
+  assert.deepEqual(t.log.slice(-2), ["thinking", "play うーんと"]);
+});
+
+test("相手が替わったら、前の会話をLLMに送らない", async () => {
+  const t = setup();
+  void t.conductor.hear("ひとつめ");
+  await tick();
+  t.conductor.forget();
+  void t.conductor.hear("ふたつめ");
+  await tick();
+  assert.deepEqual(t.histories.at(-1), [{ role: "user", content: "ふたつめ" }]);
 });
 
 test("やめて黙ると、届いた返事も遊びも続けず、会話は覚えている", async () => {
@@ -221,6 +275,7 @@ test("やめて黙ると、届いた返事も遊びも続けず、会話は覚�
   assert.equal(t.histories[1].length, 3);
   await t.emit({ type: "play", name: "count_together", args: { from: 1, to: 5 } });
   await t.emit({ type: "done" });
+  await t.end();
   await t.end();
   assert.ok(t.log.includes("遊び始め"));
   t.conductor.quit();
