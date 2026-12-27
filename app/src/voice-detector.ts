@@ -41,6 +41,8 @@ export class VoiceDetector {
   /** 声が、いつから途切れているか。短い物音では、途切れが終わったとみなさない */
   private quietSince: number | null = null;
   private paused = false;
+  /** 最後に大きさを受け取った時刻 */
+  private now = 0;
   /** いまの声を使わないと決めたか */
   private skipping = false;
   private readonly endMs: number;
@@ -56,8 +58,15 @@ export class VoiceDetector {
     this.skipping = this.speaking;
   }
 
+  /** いま、使う声が出ているか。終わりを長く待つ設定でも、短い途切れで声が止まったとみなす */
+  get hearing(): boolean {
+    if (!this.speaking || this.skipping) return false;
+    return this.quietSince === null || this.now - this.quietSince < DETECTOR.endMs;
+  }
+
   /** 大きさを1つ受け取る。声が始まったか終わったと分かれば、知らせる */
   push(db: number, now: number): VoiceEvent | null {
+    this.now = now;
     const over = db - this.floor(db, now);
     const loud = over >= (this.speaking ? DETECTOR.endDb : DETECTOR.startDb);
     if (loud) this.loudSince ??= now;
