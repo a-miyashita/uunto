@@ -84,7 +84,7 @@ npm run tauri dev
 
 見た目、声、性格の組を「アバター」と呼び、右上の歯車から選びます。ロボット（VOICEVOX:No.7）、きょうりゅう（VOICEVOX:剣崎雌雄）、ねこ（VOICEVOX:猫使アル）、おばけ（VOICEVOX:中国うさぎ）、ようせい（VOICEVOX:ずんだもん）がいます。
 
-インストーラーは、次のコマンドで作ります。`app/src-tauri/target/release/bundle/nsis/` に `うーんと_<版>_x64-setup.exe` ができます（Releases では、ファイル名の先頭が `uunto` になります）。署名はしていません。
+インストーラーは、次のコマンドで作ります。`app/src-tauri/target/release/bundle/nsis/` にできます。署名はしていません。
 
 ```powershell
 npm run tauri build
