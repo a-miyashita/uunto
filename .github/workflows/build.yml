@@ -65,6 +65,12 @@ jobs:
       # PowerShell は「--」を1つ取り除くので、bash で動かす
       - run: npm run tauri build -- -- --locked
         shell: bash
+      # GitHub Releases は、ファイル名の日本語を消してしまう
+      - name: 配るファイルの名前を英字にする
+        shell: bash
+        run: |
+          cd src-tauri/target/release/bundle/nsis
+          mv うーんと_*_x64-setup.exe "uunto_$(jq -r .version "$GITHUB_WORKSPACE/app/package.json" | tr -d '\r')_x64-setup.exe"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: installer
@@ -89,4 +95,4 @@ jobs:
       GH_REPO: ${{ github.repository }}
     steps:
       - run: gh run download "$GITHUB_RUN_ID" --name installer --dir installer
-      - run: gh release create "$GITHUB_REF_NAME" installer/*-setup.exe --draft --verify-tag --generate-notes --title "uunto $GITHUB_REF_NAME"
+      - run: gh release create "$GITHUB_REF_NAME" installer/*-setup.exe --draft --verify-tag --generate-notes --title "うーんと $GITHUB_REF_NAME"

@@ -1,6 +1,6 @@
 [package]
 name = "uunto"
-version = "0.1.0"
+version = "0.5.0"
 description = "幼児のおしゃべりに付き合う音声ロボット"
 edition = "2024"
 license = "MIT"

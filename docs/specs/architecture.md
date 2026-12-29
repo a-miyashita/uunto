@@ -188,6 +188,7 @@ stateDiagram-v2
 
 ## 配布
 
+- アプリの名前は「うーんと」。実行ファイル（`uunto.exe`）と、Releases に載せるインストーラーのファイル名には「uunto」を使う
 - インストーラーは GitHub Actions で作る。`v` で始まるタグを push すると、テストが通った後に、GitHub Releases の下書きに載る（`.github/workflows/build.yml`、[ADR 0023](../adrs/0023-release-by-actions.md)）
 - タグと、`package.json`、`tauri.conf.json`、`Cargo.toml` の版が違えば、失敗する
 - インストーラーに署名はしない
