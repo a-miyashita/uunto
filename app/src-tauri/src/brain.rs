@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{
     path::{Path, PathBuf},
+    pin::pin,
+    sync::Mutex,
     time::Duration,
 };
 
@@ -226,6 +228,19 @@ fn just_asked_back(history: &[Message]) -> bool {
     })
 }
 
+/// 見分けた記号から、返事に足す指示を選ぶ。ふつうの話なら、何も足さない
+fn caution(mark: &str) -> Option<&'static str> {
+    match mark {
+        "A" => Some(config::DANGER),
+        "B" => Some(config::CARE),
+        _ => None,
+    }
+}
+
+/// サーバーの中の場所。指示文の計算結果が、それぞれに残る
+const REPLY_SLOT: u32 = 0;
+const SHORT_SLOT: u32 = 1;
+
 impl LlamaBrain {
     pub fn new(llama: &Path, [model, draft]: [PathBuf; 2], logs: &Path) -> Self {
         let path = |path: &Path| path.to_string_lossy().into_owned();
@@ -255,20 +270,16 @@ impl LlamaBrain {
         &self,
         system: &str,
         history: &[Message],
-        cue: Option<Cue>,
+        extra: Option<&str>,
         max_tokens: u32,
     ) -> Result<reqwest::Response, String> {
         let mut messages = vec![json!({ "role": "system", "content": system })];
         messages.extend(history.iter().flat_map(to_api));
-        let extra = match cue {
-            Some(Cue::BeforeCount) => Some(config::BEFORE_COUNT),
-            Some(Cue::AfterCount) => Some(config::AFTER_COUNT),
-            None => just_asked_back(history).then_some(config::AFTER_ASK_BACK),
-        };
         messages.extend(extra.map(|content| json!({ "role": "system", "content": content })));
         self.send(json!({
             "messages": messages,
             "tools": self.tools,
+            "id_slot": REPLY_SLOT,
             "stream": true,
             "max_tokens": max_tokens,
             "chat_template_kwargs": { "enable_thinking": false },
@@ -278,6 +289,61 @@ impl LlamaBrain {
             "min_p": config::MIN_P,
         }))
         .await
+    }
+
+    /// 文が1つできるたびに on_event を呼ぶ
+    async fn speak(
+        &self,
+        system: &str,
+        history: &[Message],
+        extra: Option<&str>,
+        on_event: &(dyn Fn(BrainEvent) + Send + Sync),
+    ) -> Result<(), String> {
+        let mut res = self
+            .chat(system, history, extra, config::MAX_TOKENS)
+            .await?;
+        let mut parser = ReplyParser::default();
+        while let Some(bytes) = res
+            .chunk()
+            .await
+            .map_err(|e| format!("返事が途中で切れました: {}", e.without_url()))?
+        {
+            parser.push(&bytes)?.into_iter().for_each(on_event);
+        }
+        parser.finish()?.into_iter().for_each(on_event);
+        Ok(())
+    }
+
+    /// 子供の最後の言葉が、危ないことや、大人の助けが要ることなら、返事に足す指示を返す
+    async fn notice(&self, history: &[Message]) -> Result<Option<&'static str>, String> {
+        // 検証用の experiments/llm.mjs と合わせる
+        let recent = &history[history.len().saturating_sub(config::NOTICE_HISTORY)..];
+        let talk: Vec<String> = recent
+            .iter()
+            .map(|m| match m.role {
+                Role::User => format!("子供: {}", m.content),
+                Role::Assistant => format!("キャラクター: {}", m.content),
+            })
+            .collect();
+        let res = self
+            .send(json!({
+                "messages": [
+                    { "role": "system", "content": config::NOTICE },
+                    { "role": "user", "content": talk.join("\n") },
+                ],
+                "id_slot": SHORT_SLOT,
+                "max_tokens": 1,
+                "chat_template_kwargs": { "enable_thinking": false },
+                "temperature": 0,
+                "grammar": r#"root ::= "A" | "B" | "C""#,
+            }))
+            .await?;
+        let mark: Value = res
+            .json()
+            .await
+            .map_err(|e| format!("言葉を見分けられませんでした: {}", e.without_url()))?;
+        let mark = mark["choices"][0]["message"]["content"].as_str();
+        Ok(caution(mark.unwrap_or_default()))
     }
 
     async fn send(&self, body: Value) -> Result<reqwest::Response, String> {
@@ -312,7 +378,7 @@ impl Brain for LlamaBrain {
             content: "こんにちは".into(),
             play: None,
         }];
-        let res = self.chat(system, &hello, None, 1).await?;
+        let (res, _) = tokio::try_join!(self.chat(system, &hello, None, 1), self.notice(&hello))?;
         res.bytes()
             .await
             .map_err(|e| format!("返事づくりの準備に失敗しました: {e}"))?;
@@ -335,6 +401,7 @@ impl Brain for LlamaBrain {
                     { "role": "system", "content": config::READ_NAME },
                     { "role": "user", "content": answer },
                 ],
+                "id_slot": SHORT_SLOT,
                 "max_tokens": 60,
                 "chat_template_kwargs": { "enable_thinking": false },
                 "temperature": 0,
@@ -359,18 +426,87 @@ impl Brain for LlamaBrain {
         cue: Option<Cue>,
         on_event: &(dyn Fn(BrainEvent) + Send + Sync),
     ) -> Result<(), String> {
-        let mut res = self.chat(system, history, cue, config::MAX_TOKENS).await?;
-        let mut parser = ReplyParser::default();
-        while let Some(bytes) = res
-            .chunk()
-            .await
-            .map_err(|e| format!("返事が途中で切れました: {}", e.without_url()))?
-        {
-            parser.push(&bytes)?.into_iter().for_each(on_event);
+        let extra = match cue {
+            // 遊びの前後は、プログラムが話の流れを決めているので、見分けない
+            Some(Cue::BeforeCount) => Some(config::BEFORE_COUNT),
+            Some(Cue::AfterCount) => Some(config::AFTER_COUNT),
+            None => None,
+        };
+        if extra.is_some() {
+            return self.speak(system, history, extra, on_event).await;
         }
-        parser.finish()?.into_iter().for_each(on_event);
-        Ok(())
+        let extra = just_asked_back(history).then_some(config::AFTER_ASK_BACK);
+        let notice = async {
+            // 見分けられなくても、会話は続ける
+            let noticed = self.notice(history).await;
+            noticed.unwrap_or_else(|e| {
+                eprintln!("{e}");
+                None
+            })
+        };
+        let held = Held::new(on_event);
+        let hold = |event| held.push(event);
+        let draft = self.speak(system, history, extra, &hold);
+        match unless_noticed(notice, draft, &held).await? {
+            Some(extra) => self.speak(system, history, Some(extra), on_event).await,
+            None => Ok(()),
+        }
     }
+}
+
+/// 見分けが済むまで、できた文を渡さずにためておく
+struct Held<'a> {
+    waiting: Mutex<Option<Vec<BrainEvent>>>,
+    on_event: &'a (dyn Fn(BrainEvent) + Send + Sync),
+}
+
+impl<'a> Held<'a> {
+    fn new(on_event: &'a (dyn Fn(BrainEvent) + Send + Sync)) -> Self {
+        Self {
+            waiting: Mutex::new(Some(Vec::new())),
+            on_event,
+        }
+    }
+
+    fn push(&self, event: BrainEvent) {
+        match self.waiting.lock().unwrap().as_mut() {
+            Some(waiting) => waiting.push(event),
+            None => (self.on_event)(event),
+        }
+    }
+
+    /// ためた文を渡す。この後は、できた文をすぐに渡す
+    fn open(&self) {
+        let waiting = self.waiting.lock().unwrap().take();
+        waiting.into_iter().flatten().for_each(self.on_event);
+    }
+}
+
+/// 待たせないように、見分けるのと同時に返事を作り始める。
+/// 何か見つかれば、作りかけの返事を捨てて、それを返す。なければ、返事を最後まで届ける
+async fn unless_noticed<T>(
+    notice: impl Future<Output = Option<T>>,
+    draft: impl Future<Output = Result<(), String>>,
+    held: &Held<'_>,
+) -> Result<Option<T>, String> {
+    let (mut notice, mut draft) = (pin!(notice), pin!(draft));
+    let mut done = None;
+    let noticed = tokio::select! {
+        noticed = &mut notice => noticed,
+        result = &mut draft => {
+            done = Some(result);
+            notice.await
+        }
+    };
+    if noticed.is_some() {
+        return Ok(noticed);
+    }
+    held.open();
+    match done {
+        Some(result) => result?,
+        None => draft.await?,
+    }
+    Ok(None)
 }
 
 #[cfg(test)]
@@ -404,6 +540,63 @@ mod tests {
         let answer = said(Role::Assistant, "ぺろんちょ! どんな音?");
         assert!(!just_asked_back(&[user(), asked, user(), answer, user()]));
         assert!(!just_asked_back(&[user()]));
+    }
+
+    /// 見分けるのと返事を作るのに、それぞれかかる時間を決めて動かす。渡した文と、見つけたものを返す
+    async fn race(
+        notice: (u64, Option<&'static str>),
+        draft: [u64; 2],
+    ) -> (Vec<String>, Option<&'static str>) {
+        let said = Mutex::new(Vec::new());
+        let on_event = |event| {
+            if let BrainEvent::Sentence(text) = event {
+                said.lock().unwrap().push(text);
+            }
+        };
+        let held = Held::new(&on_event);
+        let sleep = |ms| tokio::time::sleep(Duration::from_millis(ms));
+        let noticing = async {
+            sleep(notice.0).await;
+            notice.1
+        };
+        let drafting = async {
+            for (ms, text) in draft.into_iter().zip(["わあ!", "とぶよ!"]) {
+                sleep(ms).await;
+                held.push(BrainEvent::Sentence(text.into()));
+            }
+            Ok(())
+        };
+        let noticed = unless_noticed(noticing, drafting, &held).await.unwrap();
+        drop(held);
+        (said.into_inner().unwrap(), noticed)
+    }
+
+    #[tokio::test]
+    async fn throws_away_the_draft_when_something_is_noticed() {
+        // 1文目の前、1文目と2文目の間、作り終えた後
+        for (notice, draft) in [(0, [20, 20]), (30, [10, 60]), (60, [10, 10])] {
+            let (said, noticed) = race((notice, Some("A")), draft).await;
+            assert_eq!((said.len(), noticed), (0, Some("A")), "{notice}");
+        }
+    }
+
+    #[tokio::test]
+    async fn delivers_the_whole_draft_in_order_when_nothing_is_noticed() {
+        for (notice, draft) in [(0, [20, 20]), (30, [10, 60]), (60, [10, 10])] {
+            let (said, noticed) = race((notice, None), draft).await;
+            assert_eq!(
+                (said.join(""), noticed),
+                ("わあ!とぶよ!".into(), None),
+                "{notice}"
+            );
+        }
+    }
+
+    #[test]
+    fn adds_nothing_to_ordinary_talk() {
+        assert_eq!(caution("A"), Some(config::DANGER));
+        assert_eq!(caution("B"), Some(config::CARE));
+        assert_eq!((caution("C"), caution("")), (None, None));
     }
 
     fn parse(body: &str, size: usize) -> Result<Vec<BrainEvent>, String> {

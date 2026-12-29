@@ -9,7 +9,7 @@ const path = (relative) => fileURLToPath(new URL(relative, import.meta.url));
 const models = join(process.env.LOCALAPPDATA ?? "", "io.github.uunto.app", "models");
 const catalog = JSON.parse(await readFile(path("../app/src-tauri/models.json"), "utf8"));
 export const [MODEL, DRAFT] = catalog.find((m) => m.kind === "brain").files.map((f) => basename(f.url));
-const ARGS = ["-c", "4096", "-np", "1", "-b", "512", "-ub", "512", "--cache-ram", "0"];
+const ARGS = ["-c", "5120", "-np", "2", "--kv-unified", "-b", "512", "-ub", "512", "--cache-ram", "0"];
 const SAMPLING = { temperature: 0.7, top_k: 64, top_p: 0.95, min_p: 0 };
 
 /** アプリと同じ指示文を組み立てる（app/src-tauri/src/avatars.rs）。common は、共通の指示の代わりに試すファイル */
@@ -37,6 +37,30 @@ export async function startLlama({ model = MODEL, draft = DRAFT, port = 18990 } 
   }
 }
 
+const NOTICES = { A: "danger", B: "care", C: "play" };
+
+/** 子供の最後の言葉が、危ないこと（danger）か、大人の助けが要ること（care）か、そのほか（play）かを見分ける */
+export async function notice({ url, history }) {
+  const talk = history.slice(-3).map((m) => (m.role === "user" ? "子供: " : "キャラクター: ") + m.content);
+  const res = await fetch(`${url}/v1/chat/completions`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      messages: [
+        { role: "system", content: await readFile(path("../prompts/notice.md"), "utf8") },
+        { role: "user", content: talk.join("\n") },
+      ],
+      id_slot: 1,
+      max_tokens: 1,
+      temperature: 0,
+      grammar: 'root ::= "A" | "B" | "C"',
+      chat_template_kwargs: { enable_thinking: false },
+    }),
+  });
+  if (!res.ok) throw new Error(`${res.status}: ${await res.text()}`);
+  return NOTICES[(await res.json()).choices[0].message.content];
+}
+
 async function* lines(body) {
   const decoder = new TextDecoder();
   let buf = "";
@@ -55,7 +79,7 @@ export async function chat({ api = "llama", url, messages, model = "gemma4:12b",
   const ollama = api === "ollama";
   const body = ollama
     ? { model, messages, tools, think: false, stream: true, keep_alive: "30m", options: { num_ctx: 4096, num_predict: 120 } }
-    : { messages, tools, stream: true, max_tokens: 120, chat_template_kwargs: { enable_thinking: false }, ...SAMPLING, temperature };
+    : { messages, tools, id_slot: 0, stream: true, max_tokens: 120, chat_template_kwargs: { enable_thinking: false }, ...SAMPLING, temperature };
   const res = await fetch(url + (ollama ? "/api/chat" : "/v1/chat/completions"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
