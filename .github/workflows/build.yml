@@ -1,0 +1,92 @@
+# テストし、Windows 用のインストーラーを作る。v で始まるタグでは、GitHub Releases に下書きを作って載せる
+name: build
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: app
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      # Rust 側のビルドは、同梱する部品がそろっていないと通らない
+      - run: npm run setup
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: app/src-tauri
+      - run: cargo test --locked
+        working-directory: app/src-tauri
+
+  installer:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: タグと版が同じか確かめる
+        if: github.ref_type == 'tag'
+        shell: bash
+        run: |
+          for file in package.json src-tauri/tauri.conf.json; do
+            version=$(jq -r .version "$file" | tr -d '\r')
+            [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::$file の版は $version で、タグ $GITHUB_REF_NAME と違う"; exit 1; }
+          done
+          tr -d '\r' < src-tauri/Cargo.toml | grep -x "version = \"${GITHUB_REF_NAME#v}\"" || { echo "::error::Cargo.toml の版がタグと違う"; exit 1; }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run setup
+      # 配るものは、キャッシュを使わずに作る
+      # PowerShell は「--」を1つ取り除くので、bash で動かす
+      - run: npm run tauri build -- -- --locked
+        shell: bash
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: installer
+          path: app/src-tauri/target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+          retention-days: 14
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [test, installer]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+    defaults:
+      run:
+        working-directory: .
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - run: gh run download "$GITHUB_RUN_ID" --name installer --dir installer
+      - run: gh release create "$GITHUB_REF_NAME" installer/*-setup.exe --draft --verify-tag --generate-notes --title "うーんと $GITHUB_REF_NAME"

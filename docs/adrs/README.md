@@ -25,3 +25,5 @@
 | [0019](0019-start-counting-by-program.md) | はっきり頼まれた遊びはプログラムが始め、LLMは前置きと感想を受け持つ | 承認済 |
 | [0020](0020-avatars.md) | 見た目、声、性格は、アバターとして1組で切り替える | 承認済 |
 | [0021](0021-notice-danger.md) | 危ない言葉は、別の指示文で先に見分ける | 承認済 |
+| [0022](0022-mit-license.md) | MIT ライセンスで公開する | 提案 |
+| [0023](0023-release-by-actions.md) | インストーラーは GitHub Actions で作り、Releases に下書きで載せる | 提案 |
