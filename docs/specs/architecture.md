@@ -186,6 +186,12 @@ stateDiagram-v2
 - アンインストールしても、モデルと設定は残る。アンインストールの画面で選べば、一緒に消える
 - 同梱した部品のライセンスは、歯車のメニューの「つかっているソフトのライセンス」で見せる。文は `npm run setup` と配布用のビルドで集める（`app/scripts/licenses.mjs`）
 
+## 配布
+
+- インストーラーは GitHub Actions で作る。`v` で始まるタグを push すると、テストが通った後に、GitHub Releases の下書きに載る（`.github/workflows/build.yml`、[ADR 0023](../adrs/0023-release-by-actions.md)）
+- タグと、`package.json`、`tauri.conf.json`、`Cargo.toml` の版が違えば、失敗する
+- インストーラーに署名はしない
+
 ## 文の切り出し
 
 - 「。」「!」「?」（全角も）までを一文とする。続く記号は同じ文に含める。最後に残った文も送る

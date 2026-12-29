@@ -3,6 +3,8 @@ name = "uunto"
 version = "0.1.0"
 description = "幼児のおしゃべりに付き合う音声ロボット"
 edition = "2024"
+license = "MIT"
+publish = false
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
