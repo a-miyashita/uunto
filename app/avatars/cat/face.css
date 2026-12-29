@@ -1,0 +1,62 @@
+[data-avatar="cat"] {
+  --edge: #a8632a;
+  --ink: #4a2f1d;
+
+  .fur {
+    fill: #f8bd74;
+    stroke: var(--edge);
+    stroke-width: 6;
+    stroke-linejoin: round;
+  }
+
+  .inner {
+    fill: #ffc9c4;
+  }
+
+  .stripe,
+  .whisker {
+    fill: none;
+    stroke: var(--edge);
+    stroke-width: 9;
+    stroke-linecap: round;
+  }
+
+  .whisker {
+    stroke-width: 5;
+  }
+
+  .nose {
+    fill: #e8747c;
+    stroke: #e8747c;
+    stroke-width: 5;
+    stroke-linejoin: round;
+  }
+
+  .ear {
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+
+  /* 声が聞こえている間、耳が色づいて、ぴくぴく動く */
+  &[data-hearing] .inner {
+    fill: #ff7a6b;
+  }
+
+  &[data-hearing] .left {
+    animation: cat-twitch 0.24s ease-in-out infinite alternate;
+  }
+
+  &[data-hearing] .right {
+    animation: cat-twitch 0.24s ease-in-out infinite alternate-reverse;
+  }
+}
+
+@keyframes cat-twitch {
+  from {
+    transform: rotate(-5deg);
+  }
+
+  to {
+    transform: rotate(5deg);
+  }
+}

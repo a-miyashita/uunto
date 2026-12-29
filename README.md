@@ -31,7 +31,8 @@
 | `docs/specs/` | いま正しい仕様。全体の構成、窓口、掛け合いの状態遷移 |
 | `docs/adrs/` | 設計の決定と、その理由 |
 | `docs/plans/` | 開発中の計画と申し送り。次にやること、未確認の事項 |
-| `prompts/` | ロボットの性格と、LLMから呼べる遊びの定義 |
+| `prompts/` | どのアバターにも共通の、LLMへの指示と、LLMから呼べる遊びの定義 |
+| `app/avatars/` | アバターごとの見た目、声、性格。足し方もここにある |
 | `experiments/` | 検証用スクリプト（Node.js、依存パッケージなし）。取得した道具とモデルは `experiments/tools/`（Git管理外） |
 | `app/experiments/` | アプリと同じ WebView2 の上で動かす、検証用の画面 |
 | `app/` | デスクトップアプリ（Tauri 2）。`src/` が画面側、`src-tauri/` が Rust 側 |
@@ -71,7 +72,7 @@ npm run tauri dev
 
 初めて話すときは、ロボットが名前を聞きます。名前の呼び方と年齢は、右上の歯車からも変えられます。このPCの中にだけ保存します。
 
-ロボットの声は VOICEVOX:No.7 です。右上の歯車から、VOICEVOX:ずんだもん、VOICEVOX:春日部つむぎ、VOICEVOX:冥鳴ひまり に替えられます。
+見た目、声、性格の組を「アバター」と呼び、右上の歯車から選びます。ロボット（VOICEVOX:No.7）、きょうりゅう（VOICEVOX:剣崎雌雄）、ねこ（VOICEVOX:猫使アル）、おばけ（VOICEVOX:中国うさぎ）、ようせい（VOICEVOX:ずんだもん）がいます。
 
 インストーラーは、次のコマンドで作ります。`app/src-tauri/target/release/bundle/nsis/` にできます。署名はしていません。
 

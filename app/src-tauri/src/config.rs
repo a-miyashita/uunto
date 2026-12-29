@@ -59,10 +59,11 @@ pub const EARS_ARGS: &[&str] = &[
 /// 書き起こす長さの上限。同じ音を繰り返し続けたときに止める。10秒の発話なら届かない見込み
 pub const EARS_MAX_TOKENS: u32 = 128;
 
-pub const SYSTEM_PROMPT: &str = include_str!("../../../prompts/robot.md");
+/// どのアバターにも共通の指示。{persona} と {me} に、アバターごとの性格と自分の呼び方が入る
+pub const COMMON_PROMPT: &str = include_str!("../../../prompts/common.md");
 /// 聞き返した次の返事にだけ足す指示
 pub const AFTER_ASK_BACK: &str = include_str!("../../../prompts/after-ask-back.md");
-/// 相手のことが決まっているときに、SYSTEM_PROMPT の後ろに足す
+/// 相手のことが決まっているときに、アバターの指示の後ろに足す
 pub const PARTNER: &str = include_str!("../../../prompts/partner.md");
 /// 名前を聞いた答えから、名前を読み取る指示
 pub const READ_NAME: &str = include_str!("../../../prompts/read-name.md");

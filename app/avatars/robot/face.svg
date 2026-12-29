@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 340" role="img" aria-label="ロボットの顔">
+  <line class="antenna" x1="200" y1="62" x2="200" y2="30" />
+  <circle class="lamp" cx="200" cy="22" r="14" />
+  <rect class="ear" x="20" y="150" width="34" height="80" rx="14" />
+  <rect class="ear" x="346" y="150" width="34" height="80" rx="14" />
+  <rect class="head" x="44" y="60" width="312" height="264" rx="70" />
+  <circle class="cheek" cx="98" cy="232" r="22" />
+  <circle class="cheek" cx="302" cy="232" r="22" />
+  <g class="eyes open">
+    <circle class="eye" cx="138" cy="168" r="26" />
+    <circle class="eye" cx="262" cy="168" r="26" />
+    <circle class="shine" cx="147" cy="158" r="8" />
+    <circle class="shine" cx="271" cy="158" r="8" />
+  </g>
+  <g class="eyes happy">
+    <path d="M112 176 Q138 140 164 176" />
+    <path d="M236 176 Q262 140 288 176" />
+  </g>
+  <g class="eyes shut">
+    <path d="M112 168 Q138 188 164 168" />
+    <path d="M236 168 Q262 188 288 168" />
+  </g>
+  <path class="mouth smile" d="M158 236 Q200 278 242 236" />
+  <circle class="mouth small" cx="216" cy="252" r="9" />
+  <ellipse class="mouth talk" cx="200" cy="252" rx="34" />
+</svg>

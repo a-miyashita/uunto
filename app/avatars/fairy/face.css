@@ -1,0 +1,62 @@
+[data-avatar="fairy"] {
+  --edge: #b0628f;
+  --ink: #4f2f4a;
+
+  .hair,
+  .skin,
+  .wing,
+  .star {
+    stroke: var(--edge);
+    stroke-width: 6;
+    stroke-linejoin: round;
+  }
+
+  .hair {
+    fill: #f7a8cd;
+  }
+
+  .skin {
+    fill: #ffe6d3;
+  }
+
+  .wing {
+    fill: #cdeefb;
+    stroke: #79b9d6;
+  }
+
+  .flower {
+    fill: #fff;
+  }
+
+  .heart {
+    fill: #ffc93d;
+  }
+
+  .wand {
+    stroke: #a87b4f;
+    stroke-width: 9;
+    stroke-linecap: round;
+  }
+
+  .star {
+    fill: #ffe58a;
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  &[data-state="thinking"] .star {
+    animation: fairy-blink 0.8s ease-in-out infinite alternate;
+  }
+
+  /* 声が聞こえている間、つえの星が光る */
+  &[data-hearing] .star {
+    fill: #ff9a2e;
+    transform: scale(1.15) rotate(12deg);
+  }
+}
+
+@keyframes fairy-blink {
+  to {
+    fill: #ffb03d;
+  }
+}

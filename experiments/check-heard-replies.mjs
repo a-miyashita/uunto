@@ -1,14 +1,15 @@
 // 音声認識が聞き違えた言葉を、そのままLLMに渡し、会話として続くかを見る。
-// 使い方: node experiments/check-heard-replies.mjs <private/asr-results/の結果.json> [--asr qwen3-asr-1.7b-gpu]
-//         [--who child] [--prompt prompts/robot.md] [--gguf ファイル] [--draft ファイル]
+// 使い方: node experiments/check-heard-replies.mjs <private/asr-results/の結果.json> [--avatar robot] [--asr qwen3-asr-1.7b-gpu]
+//         [--who child] [--prompt prompts/common.md] [--gguf ファイル] [--draft ファイル]
 // 録音の言葉が出るので、結果は画面に出すだけで、ファイルに残さない。
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
-import { chat, DRAFT, MODEL, startLlama } from "./llm.mjs";
+import { chat, DRAFT, MODEL, startLlama, systemPrompt } from "./llm.mjs";
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: {
+    avatar: { type: "string", default: "robot" },
     asr: { type: "string", default: "qwen3-asr-1.7b-gpu" },
     who: { type: "string", default: "child" },
     prompt: { type: "string" },
@@ -17,7 +18,7 @@ const { values: opt, positionals } = parseArgs({
   },
 });
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const system = opt.prompt ? await readFile(opt.prompt, "utf8") : await read("../prompts/robot.md");
+const system = await systemPrompt({ avatar: opt.avatar, common: opt.prompt });
 const report = JSON.parse(await readFile(positionals[0], "utf8"));
 const { rows } = report.find((r) => r.model === opt.asr);
 

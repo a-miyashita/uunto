@@ -1,0 +1,42 @@
+[data-avatar="ghost"] {
+  --edge: #8577bd;
+  --ink: #3b3358;
+
+  .body {
+    fill: #f4f0ff;
+    stroke: var(--edge);
+    stroke-width: 6;
+    stroke-linejoin: round;
+  }
+
+  .tongue {
+    fill: #ff9fa8;
+    stroke-width: 5;
+  }
+
+  .fire {
+    fill: #c9e4f7;
+    stroke: #7fb0d6;
+    stroke-width: 5;
+    stroke-linejoin: round;
+    transform-box: fill-box;
+    transform-origin: 50% 100%;
+  }
+
+  .float {
+    animation: ghost-float 2.4s ease-in-out infinite alternate;
+  }
+
+  /* 声が聞こえている間、ひのたまが大きく燃える */
+  &[data-hearing] .fire {
+    fill: #ffb03d;
+    stroke: #f0722c;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes ghost-float {
+  to {
+    transform: translateY(-10px);
+  }
+}

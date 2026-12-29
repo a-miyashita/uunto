@@ -1,6 +1,6 @@
 //! モデルの一覧と、取得。会話に使う接続とは分ける。外へつなぐのは、ここだけ。
 
-use crate::store;
+use crate::{avatars::Avatar, store};
 use futures_util::{StreamExt, TryStreamExt, stream};
 use reqwest::{StatusCode, header};
 use serde::{Deserialize, Serialize};
@@ -37,8 +37,15 @@ pub enum Kind {
     Voice,
 }
 
-/// 種類ごとの、選んだモデルの id。書いていない種類は、一覧の最初のものを使う
-type Settings = HashMap<Kind, String>;
+/// 選んだものの id。決めていないものは、一覧の最初のものを使う
+#[derive(Clone, Default, Deserialize, Serialize)]
+struct Settings {
+    #[serde(default)]
+    avatar: String,
+    /// 種類ごとのモデル。声はアバターで決まるので、ここに書いてあっても使わない
+    #[serde(flatten)]
+    models: HashMap<Kind, String>,
+}
 
 #[derive(Deserialize)]
 pub struct Model {
@@ -99,6 +106,16 @@ pub struct Listed {
     missing: u64,
 }
 
+/// 画面に出す、アバターの一覧の1行
+#[derive(Serialize)]
+pub struct ListedAvatar {
+    id: &'static str,
+    label: String,
+    selected: bool,
+    /// 声のモデルの id
+    voice: String,
+}
+
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[serde(tag = "type", rename_all = "lowercase")]
 pub enum DownloadEvent {
@@ -119,6 +136,7 @@ type OnEvent<'a> = dyn Fn(DownloadEvent) + Send + Sync + 'a;
 pub struct Models {
     dir: PathBuf,
     catalog: Vec<Model>,
+    avatars: Vec<Avatar>,
     settings: Mutex<Settings>,
     settings_file: PathBuf,
     http: reqwest::Client,
@@ -137,6 +155,7 @@ impl Models {
         Self {
             dir,
             catalog: serde_json::from_str(CATALOG).expect("models.json が正しくない"),
+            avatars: Avatar::all(),
             settings: Mutex::new(settings),
             settings_file,
             http,
@@ -164,14 +183,54 @@ impl Models {
         self.catalog.iter().map(listed).collect()
     }
 
-    /// いま使うモデル
-    pub fn selected(&self, kind: Kind) -> &Model {
+    /// いまのアバター
+    pub fn avatar(&self) -> &Avatar {
         let settings = self.settings.lock().unwrap();
+        let mut avatars = self.avatars.iter();
+        let found = avatars.find(|a| a.id == settings.avatar);
+        // 一覧から消えたアバターを選んでいたら、最初のものに戻す
+        found.unwrap_or(&self.avatars[0])
+    }
+
+    pub fn list_avatars(&self) -> Vec<ListedAvatar> {
+        let current = self.avatar().id;
+        let listed = |a: &Avatar| ListedAvatar {
+            id: a.id,
+            label: a.about.label.clone(),
+            selected: a.id == current,
+            voice: a.about.voice.clone(),
+        };
+        self.avatars.iter().map(listed).collect()
+    }
+
+    /// アバターを替えて、次に起動したときのために残す
+    pub fn select_avatar(&self, id: &str) -> Result<(), String> {
+        if !self.avatars.iter().any(|a| a.id == id) {
+            return Err("一覧にないアバターです".into());
+        }
+        self.change(|settings| settings.avatar = id.into())
+    }
+
+    fn change(&self, edit: impl FnOnce(&mut Settings)) -> Result<(), String> {
+        let mut settings = self.settings.lock().unwrap();
+        let mut new = settings.clone();
+        edit(&mut new);
+        store::save(&self.settings_file, &new)?;
+        *settings = new;
+        Ok(())
+    }
+
+    /// いま使うモデル。声は、アバターで決まる
+    pub fn selected(&self, kind: Kind) -> &Model {
+        let wanted = match kind {
+            Kind::Voice => Some(self.avatar().about.voice.clone()),
+            Kind::Brain | Kind::Ears => self.settings.lock().unwrap().models.get(&kind).cloned(),
+        };
         let mut models = self.catalog.iter().filter(|m| m.kind == kind);
         let first = models.clone().next().expect("一覧に、どの種類もある");
         // 一覧から消えたモデルを選んでいたら、最初のものに戻す
         models
-            .find(|m| settings.get(&kind) == Some(&m.id))
+            .find(|m| wanted.as_ref() == Some(&m.id))
             .unwrap_or(first)
     }
 
@@ -195,11 +254,12 @@ impl Models {
     /// 使うモデルを替えて、次に起動したときのために残す
     pub fn select(&self, id: &str) -> Result<Kind, String> {
         let model = self.find(id)?;
-        let mut settings = self.settings.lock().unwrap();
-        let mut new = settings.clone();
-        new.insert(model.kind, model.id.clone());
-        store::save(&self.settings_file, &new)?;
-        *settings = new;
+        if model.kind == Kind::Voice {
+            return Err("声は、アバターで決まります".into());
+        }
+        self.change(|settings| {
+            settings.models.insert(model.kind, model.id.clone());
+        })?;
         Ok(model.kind)
     }
 
@@ -551,6 +611,7 @@ mod tests {
         Models {
             settings: Mutex::default(),
             settings_file: dir.join("settings.json"),
+            avatars: Avatar::all(),
             dir,
             catalog: vec![Model {
                 id: "m".into(),
@@ -638,6 +699,14 @@ mod tests {
         Models::new(dir.clone(), dir.join("settings.json"))
     }
 
+    /// 替えられることを確かめるための、声だけが違うアバター
+    fn add_second_avatar(models: &mut Models) {
+        let mut second = Avatar::all().remove(0);
+        second.id = "second";
+        second.about.voice = "voicevox-zundamon".into();
+        models.avatars.push(second);
+    }
+
     #[test]
     fn catalog_has_what_each_kind_needs() {
         let models = catalog("catalog");
@@ -656,29 +725,50 @@ mod tests {
                 assert_eq!(file.sha256.len(), 64);
             }
         }
+        for avatar in &models.avatars {
+            let voice = models.find(&avatar.about.voice).unwrap();
+            assert_eq!(voice.kind, Kind::Voice, "{}", avatar.id);
+        }
         fs::remove_dir_all(&models.dir).unwrap();
     }
 
     #[test]
-    fn remembers_the_selected_model() {
-        let models = catalog("select");
+    fn remembers_the_avatar_and_the_model() {
+        let mut models = catalog("select");
+        add_second_avatar(&mut models);
         let voice = |models: &Models| models.selected(Kind::Voice).id.clone();
         assert_eq!(voice(&models), "voicevox-no7");
-        assert_eq!(models.select("voicevox-zundamon"), Ok(Kind::Voice));
+        models.select_avatar("second").unwrap();
+        assert_eq!(voice(&models), "voicevox-zundamon");
+        assert!(models.select_avatar("no-such-avatar").is_err());
+        assert_eq!(models.select("gemma-4-12b-qat"), Ok(Kind::Brain));
+        // 声だけを替えることはできない
+        assert!(models.select("voicevox-himari").is_err());
         assert!(models.select("no-such-model").is_err());
-        let reopen = || Models::new(models.dir.clone(), models.settings_file.clone());
-        assert_eq!(voice(&reopen()), "voicevox-zundamon");
-        // 一覧から消えたモデルや、壊れたファイルなら、最初のものに戻る
-        for broken in [r#"{"voice":"gone"}"#, "{"] {
-            fs::write(&models.settings_file, broken).unwrap();
-            assert_eq!(voice(&reopen()), "voicevox-no7");
+        let reopen = || {
+            let mut models = Models::new(models.dir.clone(), models.settings_file.clone());
+            add_second_avatar(&mut models);
+            models
+        };
+        assert_eq!(reopen().avatar().id, "second");
+        let brain = |models: &Models| models.settings.lock().unwrap().models[&Kind::Brain].clone();
+        assert_eq!(brain(&reopen()), "gemma-4-12b-qat");
+        // 声を選べたころの設定、一覧から消えたアバター、壊れたファイルなら、最初のものを使う
+        for old in [
+            r#"{"voice":"voicevox-zundamon"}"#,
+            r#"{"avatar":"gone"}"#,
+            "{",
+        ] {
+            fs::write(&models.settings_file, old).unwrap();
+            assert_eq!(voice(&reopen()), "voicevox-no7", "{old}");
         }
         fs::remove_dir_all(&models.dir).unwrap();
     }
 
     #[test]
     fn deletes_only_files_the_selected_models_do_not_use() {
-        let models = catalog("delete");
+        let mut models = catalog("delete");
+        add_second_avatar(&mut models);
         let half = "ecd35374d4182cd8.part";
         for name in ["6.vvm", "0.vvm", half, "other.txt"] {
             fs::write(models.dir.join(name), "12345").unwrap();
@@ -689,7 +779,7 @@ mod tests {
         let left = |name| models.dir.join(name).exists();
         assert!(left("6.vvm") && left("other.txt"));
         assert!(!left("0.vvm") && !left(half));
-        models.select("voicevox-zundamon").unwrap();
+        models.select_avatar("second").unwrap();
         assert_eq!(models.unused_size(), 5);
         fs::remove_dir_all(&models.dir).unwrap();
     }

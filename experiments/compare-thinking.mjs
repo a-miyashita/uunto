@@ -1,13 +1,15 @@
 // 思考あり・なしで、返事の速さと中身を比べる。
-// 使い方: node experiments/compare-thinking.mjs --model <モデル名> [--no-think] [--prompt prompts/robot.md] [--utterances experiments/utterances.json] [--ctx 4096] [--url http://127.0.0.1:11434]
+// 使い方: node experiments/compare-thinking.mjs --model <モデル名> [--avatar robot] [--no-think] [--prompt prompts/common.md] [--utterances experiments/utterances.json] [--ctx 4096] [--url http://127.0.0.1:11434]
 // --no-think: 思考なしだけを動かす。プロンプトの手直しを早く確かめるとき
 // --prompt: 試すシステムプロンプトのファイル。今いるフォルダーからのパス
 // --utterances: 試す発話のファイル。utterances-holdout.json は、プロンプトを直すときに見ていない発話
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
+import { systemPrompt } from "./llm.mjs";
 
 const { values: opt } = parseArgs({
   options: {
+    avatar: { type: "string", default: "robot" },
     model: { type: "string" },
     "no-think": { type: "boolean", default: false },
     prompt: { type: "string" },
@@ -22,7 +24,7 @@ if (!opt.model) {
 }
 
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const system = opt.prompt ? await readFile(opt.prompt, "utf8") : await read("../prompts/robot.md");
+const system = await systemPrompt({ avatar: opt.avatar, common: opt.prompt });
 const modes = opt["no-think"] ? [false] : [false, true];
 const tools = JSON.parse(await read("../prompts/tools.json"));
 const utterances = JSON.parse(opt.utterances ? await readFile(opt.utterances, "utf8") : await read("./utterances.json"));
@@ -117,7 +119,7 @@ try {
   const dir = new URL("./results/", import.meta.url);
   await mkdir(dir, { recursive: true });
   const name = `thinking-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
-  await writeFile(new URL(name, dir), JSON.stringify({ model: opt.model, ctx: opt.ctx, prompt: opt.prompt ?? "prompts/robot.md", utterances: opt.utterances ?? "experiments/utterances.json", system, results }, null, 2));
+  await writeFile(new URL(name, dir), JSON.stringify({ model: opt.model, ctx: opt.ctx, prompt: opt.prompt ?? "prompts/common.md", utterances: opt.utterances ?? "experiments/utterances.json", system, results }, null, 2));
   console.log(`全文: experiments/results/${name}`);
 } catch (e) {
   console.error(

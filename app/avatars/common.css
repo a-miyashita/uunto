@@ -1,0 +1,57 @@
+/* どの顔にも共通の、目と口。アバターの face.css で上書きできるように、弱い指定にする */
+:where([data-avatar]) {
+  .cheek {
+    fill: #ff9fa8;
+    opacity: 0.65;
+  }
+
+  .eye {
+    fill: var(--ink);
+  }
+
+  .shine {
+    fill: #fff;
+  }
+
+  .eyes path,
+  .smile {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 10;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .small,
+  .talk {
+    fill: #a8404d;
+    stroke: var(--ink);
+    stroke-width: 6;
+  }
+
+  .talk {
+    ry: calc(4px + var(--mouth, 0) * 28px);
+  }
+
+  .eyes,
+  .mouth {
+    display: none;
+  }
+
+  .open {
+    transition: transform 0.2s;
+  }
+}
+
+/* 表情。状態に合うものだけを見せる */
+:where([data-state="sleeping"]) :is(.shut, .small),
+:where([data-state="idle"]) :is(.happy, .smile),
+:where([data-state="thinking"]) :is(.open, .small),
+:where([data-state="listening"]) :is(.open, .smile),
+:where([data-state="talking"]) :is(.open, .talk) {
+  display: inline;
+}
+
+:where([data-state="thinking"]) .open {
+  transform: translate(8px, -20px);
+}

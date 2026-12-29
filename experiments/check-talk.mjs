@@ -1,12 +1,13 @@
 // 続きのある会話で、話がふくらむかを読み比べる。子供の言葉は決めてあるので、良し悪しは人が読んで決める。
-// 使い方: node experiments/check-talk.mjs [--prompt prompts/robot.md] [--temperature 0.7] [--rounds 1] [--only 場面の名前の一部] [--call はるとくん --age 4]
+// 使い方: node experiments/check-talk.mjs [--avatar robot] [--prompt prompts/common.md] [--temperature 0.7] [--rounds 1] [--only 場面の名前の一部] [--call はるとくん --age 4]
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { countRequest } from "../app/src/count-request.ts";
-import { chat, startLlama } from "./llm.mjs";
+import { chat, startLlama, systemPrompt } from "./llm.mjs";
 
 const { values: opt } = parseArgs({
   options: {
+    avatar: { type: "string", default: "robot" },
     prompt: { type: "string" },
     temperature: { type: "string", default: "0.7" },
     only: { type: "string", default: "" },
@@ -16,7 +17,7 @@ const { values: opt } = parseArgs({
   },
 });
 const read = (path) => readFile(new URL(path, import.meta.url), "utf8");
-const robot = opt.prompt ? await readFile(opt.prompt, "utf8") : await read("../prompts/robot.md");
+const robot = await systemPrompt({ avatar: opt.avatar, common: opt.prompt });
 const partner = (await read("../prompts/partner.md")).replace("{call}", opt.call).replace("{age}", opt.age);
 const beforeCount = await read("../prompts/before-count.md");
 const afterCount = await read("../prompts/after-count.md");

@@ -1,3 +1,4 @@
+mod avatars;
 mod brain;
 mod config;
 mod ears;
@@ -11,7 +12,7 @@ mod store;
 
 use brain::{Brain, BrainEvent, Cue, HeardName, LlamaBrain, Message};
 use ears::{Ears, QwenEars};
-use models::{DownloadEvent, Kind, Listed, Models};
+use models::{DownloadEvent, Kind, Listed, ListedAvatar, Models};
 use mouth::{CoreMouth, Mouth};
 use profile::{Profile, ProfileStore};
 use serde::{Deserialize, Serialize};
@@ -22,7 +23,7 @@ use std::{
 use tauri::{App, AppHandle, Manager, State, async_runtime::JoinHandle, ipc};
 
 struct Engines {
-    /// 頭と口は、設定で替わる
+    /// 頭は設定で、口はアバターで替わる
     brain: RwLock<Arc<dyn Brain>>,
     mouth: RwLock<Arc<dyn Mouth>>,
     ears: Arc<dyn Ears>,
@@ -118,15 +119,21 @@ async fn check_engines(engines: State<'_, Engines>) -> Result<Vec<String>, Strin
     Ok([brain, mouth].into_iter().flatten().collect())
 }
 
+/// LLMへの指示。いまのアバターと、話している相手に合わせる
+fn system_prompt(downloads: &Downloads, profiles: &ProfileStore) -> String {
+    downloads.models.avatar().prompt() + &profiles.get().prompt()
+}
+
 /// 最初の返事と声が遅れないように、先に読み込む
 #[tauri::command]
 async fn warm_up(
     engines: State<'_, Engines>,
     profiles: State<'_, ProfileStore>,
+    downloads: State<'_, Downloads>,
 ) -> Result<(), String> {
     let (brain, mouth) = (engines.brain(), engines.mouth());
     mouth.warm_up().await?;
-    brain.warm_up(&profiles.get()).await
+    brain.warm_up(&system_prompt(&downloads, &profiles)).await
 }
 
 /// 返事を作り始める。前の返事が残っていれば止める
@@ -137,14 +144,15 @@ fn start_reply(
     channel: ipc::Channel<ReplyEvent>,
     engines: State<'_, Engines>,
     profiles: State<'_, ProfileStore>,
+    downloads: State<'_, Downloads>,
 ) {
     let brain = engines.brain();
-    let partner = profiles.get();
+    let system = system_prompt(&downloads, &profiles);
     let task = tauri::async_runtime::spawn(async move {
         // 画面が閉じていれば送れないが、することはない
         let send = |event: ReplyEvent| drop(channel.send(event));
         let result = brain
-            .reply(&partner, &history, cue, &|event| send(event.into()))
+            .reply(&system, &history, cue, &|event| send(event.into()))
             .await;
         send(match result {
             Ok(()) => ReplyEvent::Done,
@@ -223,6 +231,25 @@ fn list_models(downloads: State<'_, Downloads>) -> Vec<Listed> {
     downloads.models.list()
 }
 
+/// 選べるアバター
+#[tauri::command]
+fn list_avatars(downloads: State<'_, Downloads>) -> Vec<ListedAvatar> {
+    downloads.models.list_avatars()
+}
+
+/// アバターを、声ごと替える。声のファイルは先に取得しておく
+#[tauri::command]
+fn select_avatar(
+    id: String,
+    engines: State<'_, Engines>,
+    downloads: State<'_, Downloads>,
+) -> Result<(), String> {
+    let models = &downloads.models;
+    models.select_avatar(&id)?;
+    *engines.mouth.write().unwrap() = engines.places.mouth(models);
+    Ok(())
+}
+
 /// 使うモデルを替える。読み込みは、次に使うとき。ファイルは先に取得しておく
 #[tauri::command]
 async fn select_model(
@@ -243,8 +270,7 @@ async fn select_model(
             // 2つはGPUメモリに載らないので、前のサーバーが終わるまで待つ
             let _ = tauri::async_runtime::spawn_blocking(move || drop(old)).await;
         }
-        Kind::Voice => *engines.mouth.write().unwrap() = engines.places.mouth(models),
-        Kind::Ears => {}
+        Kind::Voice | Kind::Ears => {}
     }
     Ok(())
 }
@@ -337,6 +363,8 @@ pub fn run() {
             read_name,
             notices,
             check_pc,
+            list_avatars,
+            select_avatar,
             list_models,
             download_models,
             cancel_download,

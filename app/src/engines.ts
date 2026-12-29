@@ -18,6 +18,8 @@ export type Model = {
   credit: string | null;
   terms: string | null;
 };
+/** 見た目、声、性格の組。voice は、声のモデルの id */
+export type Avatar = { id: string; label: string; selected: boolean; voice: string };
 export type DownloadEvent =
   | { type: "progress"; done: number; total: number; checking: boolean }
   | { type: "done" }
@@ -27,6 +29,9 @@ export type DownloadEvent =
 export const listModels = () => invoke<Model[]>("list_models");
 /** 使うモデルを替える。ファイルは先に取得しておく */
 export const selectModel = (id: string) => invoke<void>("select_model", { id });
+export const listAvatars = () => invoke<Avatar[]>("list_avatars");
+/** アバターを、声ごと替える。声のファイルは先に取得しておく */
+export const selectAvatar = (id: string) => invoke<void>("select_avatar", { id });
 /** 使っていないモデルを消すと、空く大きさ */
 export const unusedSize = () => invoke<number>("unused_size");
 export const deleteUnused = () => invoke<void>("delete_unused");
